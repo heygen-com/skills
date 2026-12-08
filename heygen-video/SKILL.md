@@ -122,11 +122,11 @@ Plugin install (one-time, by the user): `openclaw plugins install clawhub:@heyge
 
 ### MCP tool names (MCP mode only)
 
-`create_video_agent`, `get_video_agent_session`, `get_video`, `list_avatar_groups`, `list_avatar_looks`, `get_avatar_look`, `create_photo_avatar`, `create_prompt_avatar`, `create_digital_twin`, `list_voices`, `design_voice`, `create_speech`, `list_video_agent_styles`, `create_video_translation`
+`create_video_agent`, `get_video_agent_session`, `get_video`, `create_video_from_avatar`, `create_video_from_image`, `text_to_video`, `image_to_video`, `reference_to_video`, `create_look_remix`, `clone_voice`, `list_avatar_groups`, `list_avatar_looks`, `get_avatar_look`, `create_photo_avatar`, `create_prompt_avatar`, `create_digital_twin`, `list_voices`, `design_voice`, `create_speech`, `list_video_agent_styles`, `create_video_translation`
 
 ### CLI command groups (CLI mode only)
 
-`heygen video-agent {create,get,send,stop,styles,resources,videos}`, `heygen video {get,list,download,delete}`, `heygen avatar {list,get,consent,create,looks}` (with `heygen avatar looks {list,get,update}`), `heygen voice {list,create,speech}`, `heygen video-translate {create,get,languages}`, `heygen lipsync {create,get}`, `heygen asset create`, `heygen user me get`, `heygen auth {login,logout,status}`. Every subcommand supports `--help` — that's your reference. Run `heygen --help` to see the full noun list.
+`heygen video-agent {create,get,send,stop,styles,resources,videos}`, `heygen video {create,get,list,download,delete}`, `heygen avatar {list,get,consent,create,looks}` (with `heygen avatar looks {list,get,update}`), `heygen voice {list,create,speech}`, `heygen video-translate {create,get,languages}`, `heygen lipsync {create,get}`, `heygen asset create`, `heygen user me get`, `heygen auth {login,logout,status}`. Every subcommand supports `--help` — that's your reference. Run `heygen --help` to see the full noun list.
 
 **Do not look up API endpoints.** There is no `api-reference.md` lookup step. MCP mode uses tool names. CLI mode uses `heygen ... --help`. If you find yourself searching for a REST endpoint, stop — you're in the wrong mental model.
 
@@ -142,10 +142,14 @@ CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, ex
 | Has a written prompt | **Enhanced Prompt** | Prompt Craft |
 | "Just generate" / skip questions | **Quick Shot** | Generate |
 | "Interactive" / iterate with agent | **Interactive Session** | Generate (experimental) |
+| Avatar reads an exact script, no scenes or B-roll | **Direct Avatar** | Avatar 6 render ([references/heygen-models.md](references/heygen-models.md)) |
+| A short generated clip, 5–30 s, no presenter script | **Model Clip** | HeyGen Video 1 ([references/heygen-models.md](references/heygen-models.md)) |
 
 **Language-agnostic routing:** These signals describe user *intent*, not literal keywords. Match intent regardless of input language.
 
 **Quick Shot avatar rule:** If no AVATAR file exists, omit `avatar_id` and let Video Agent auto-select. If an AVATAR file exists, use it — and Frame Check STILL RUNS.
+
+**Direct Avatar / Model Clip:** narrower than a production, so skip Prompt Craft and Frame Check. Direct Avatar renders on Avatar 6 (`create_video_from_avatar`, Avatar 6 Turbo by default; CLI `heygen video create` with `"engine":{"type":"heygen-avatar-6"}`) after checking the look's `supported_api_engines`. Offer the Fast tier (`service_tier: "fast"`, faster rendering at 2× the price) only when the user asks for speed.
 
 **Dry-Run mode:** If user says "dry run" / "preview", run the full pipeline but present a creative preview at Generate instead of calling the API.
 

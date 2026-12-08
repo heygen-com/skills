@@ -61,7 +61,7 @@ heygen avatar looks list --group-id <group_id> --limit 50
 
 Each look has an `id` — this is the `avatar_id` you pass downstream.
 
-Avatar types: `studio_avatar`, `digital_twin`, `photo_avatar`. Photo avatars support `motion_prompt` and `expressiveness`.
+Avatar types: `studio_avatar`, `digital_twin`, `photo_avatar`. Each look lists `supported_api_engines`; looks that list `heygen-avatar-6` / `heygen-avatar-6-turbo` render on Avatar 6, which takes `motion_prompt` and `engine.motion_expressiveness` (`default` or `less`). See [heygen-models.md](heygen-models.md).
 
 **ALWAYS show the preview image** when presenting an avatar look. Each look response includes `preview_image_url` — display inline.
 
@@ -125,7 +125,7 @@ heygen-video resumes here at Path 0 to pick it up.
 
 Skip avatar creation. Pass the image directly:
 
-**MCP:** `create_video_from_image(image={"type": "url", "url": "<url>"}, script=<script>, voice_id=<voice_id>, aspect_ratio="16:9")` (for a pre-uploaded asset: `image={"type": "asset_id", "asset_id": "<id>"}`)
+**MCP:** `create_video_from_image(image={"type": "url", "url": "<url>"}, script=<script>, voiceId=<voice_id>, aspectRatio="16:9")` (renders on Avatar 6 Turbo; for a pre-uploaded asset: `image={"type": "asset_id", "asset_id": "<id>"}`)
 **CLI:**
 ```bash
 heygen video create -d '{
@@ -133,10 +133,11 @@ heygen video create -d '{
   "image": {"type": "url", "url": "https://example.com/headshot.jpg"},
   "script": "<script>",
   "voice_id": "<voice_id>",
+  "engine": {"type": "heygen-avatar-6"},
   "aspect_ratio": "16:9"
 }'
 ```
-For a pre-uploaded asset, use `"image": {"type": "asset_id", "asset_id": "<id>"}`. Fastest path for one-off talking-head video.
+Set the Avatar 6 engine explicitly on image videos (`heygen-avatar-6` or `heygen-avatar-6-turbo`). For a pre-uploaded asset, use `"image": {"type": "asset_id", "asset_id": "<id>"}`. Fastest path for one-off talking-head video.
 
 ---
 

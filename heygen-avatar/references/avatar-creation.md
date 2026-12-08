@@ -28,7 +28,9 @@ All three accept an optional `avatar_group_id`:
 
 Always use Mode 2 (with `avatar_group_id`) when the avatar already exists
 and you're creating a variant (different outfit, orientation fix, bg
-change). Only use Mode 1 (new character) for genuinely new identities.
+change). For prompt looks, pass an existing look as `avatar_id` too, so the
+face stays consistent. Only use Mode 1 (new character) for genuinely new
+identities.
 
 ### Photo avatar (from user's photo)
 
@@ -52,23 +54,36 @@ Photo requirements:
 
 ### AI-generated avatar (from text prompt)
 
-**MCP:** `create_prompt_avatar(name=<name>, prompt=<appearance>, avatar_group_id=<optional>)`
+**MCP:** `create_prompt_avatar(name=<name>, prompt=<appearance>, aspectRatio=<optional>, avatarId=<optional>, avatarGroupId=<optional>, referenceImages=<optional>)`
 
 **CLI:**
 ```bash
 heygen avatar create -d '{
   "type": "prompt",
   "name": "Tech Presenter",
-  "prompt": "Young professional woman, modern workspace, confident smile",
-  "avatar_group_id": "<optional>"
+  "prompt": "Woman in her early 30s, confident smile, navy blazer, modern workspace, soft window light",
+  "aspect_ratio": "16:9"
 }'
 ```
 
-Prompt limit: 1000 characters (the API spec says 200 but the actual
-enforced limit is 1000). Be descriptive — include style, features,
-expression, lighting.
+| Field | Notes |
+|---|---|
+| `prompt` | Required. Up to 1000 characters. Be descriptive: age, expression, wardrobe, setting, light. |
+| `reference_images` | Optional. Up to 3 images (`url`, `asset_id`, or `base64`) for wardrobe, style, or setting guidance. |
+| `avatar_id` | Optional. An existing look whose image conditions the generation, so the person stays recognizable while the prompt changes the outfit or setting. Use it for every new look of an existing character. |
+| `avatar_group_id` | Optional. Only decides where the result is saved; it no longer conditions the generation. With `avatar_id`, the look must belong to this group. |
+| `aspect_ratio` | Optional. `16:9`, `9:16`, `1:1`, `4:5`, `5:4`, or `auto` (default; matches a reference image). |
 
-Optional: up to 3 `reference_images` to anchor the generated appearance.
+| `avatar_id` | `avatar_group_id` | Visual reference | Saved to |
+|---|---|---|---|
+| absent | absent | the prompt alone | a new character |
+| absent | set | the prompt alone | that character |
+| set | absent | the referenced look's image | the referenced look's character |
+| set | set | the referenced look's image | `avatar_group_id` (the look must belong to it) |
+
+Prompt avatars are fully synthetic, so no consent step applies. An unknown
+`avatar_id` returns `404` (`avatar_not_found`); one with no usable image, or
+outside the given group, returns `400`.
 
 ### Video avatar / digital twin (from a short recording)
 
@@ -130,17 +145,34 @@ All three types return:
 
 ---
 
-## Identity Field → HeyGen Enum Mapping
+## Identity Fields → Prompt
 
-When building a prompt-based avatar, map identity attributes to these
-HeyGen enums:
+Prompt avatars have no age, gender, ethnicity, style, orientation or pose
+enum fields. Write those attributes into `prompt` as plain description:
+age, expression, wardrobe, setting, light, art style, and framing. Explicit
+camera direction ("turned three-quarters toward camera left") is obeyed, and
+texture words ("natural matte skin, visible pores, no retouching") pull
+toward realism. Details you leave out get invented, including text on badges
+and props, so check the generated image before writing a script around it.
 
-- **age**: Young Adult | Early Middle Age | Late Middle Age | Senior | Unspecified
-- **gender**: Man | Woman | Unspecified
-- **ethnicity**: White | Black | Asian American | East Asian | South East Asian | South Asian | Middle Eastern | Pacific | Hispanic | Unspecified
-- **style**: Realistic | Pixar | Cinematic | Vintage | Noir | Cyberpunk | Unspecified
-- **orientation**: square | horizontal | vertical
-- **pose**: half_body | close_up | full_body
+Set the shape with `aspect_ratio`, not an orientation enum.
+
+---
+
+## Rendering the New Look
+
+Poll `get_avatar_look(look_id=<id>)` / `heygen avatar looks get <look_id>`
+until `status` leaves `processing`. A completed look returns
+`preview_image_url` and `supported_api_engines`. Render with Avatar 6
+(`heygen-avatar-6` or `heygen-avatar-6-turbo`) when that list includes it;
+a request for an unlisted engine is refused (with `404` when the workspace
+doesn't have Avatar 6 access yet). See
+[`references/heygen-models.md`](heygen-models.md) for engines, motion
+controls, resolution, and the Fast tier.
+
+To place a real person's face in new outfits or settings from their photos,
+HeyGen Image (`create_look_remix`) keeps the identity; turn a result into a
+look with `create_photo_avatar` in the same `avatar_group_id`.
 
 ---
 
@@ -179,3 +211,13 @@ paths or `null`. When this happens: note "(no preview available)" and
 offer to generate a short TTS sample via `create_speech` (MCP) or
 `heygen voice speech create --text "<sample>" --voice-id <id>
 --input-type text --language en --locale en-US` (CLI).
+
+### Path C — Clone the user's own voice (real-person avatars)
+
+For a digital twin of the user, HeyGen Voice can clone their voice from one
+recording of about a minute: MCP `clone_voice(name=<name>, audio=[{"type":
+"asset_id", "asset_id": "<id>"}])`, then `get_voice` until `ACTIVE`; CLI
+`heygen voice clone create --voice-name <name> -d '{"audio": {"type":
+"asset_id", "asset_id": "<id>"}}'`. Only clone a voice the user
+owns or has permission to use. Details →
+[`references/heygen-models.md`](heygen-models.md).

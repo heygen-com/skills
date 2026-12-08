@@ -43,7 +43,7 @@ Translate and dub an existing video into 175+ languages. The system clones the
 presenter's voice into the target language, re-syncs their lips to the new
 audio, and returns a fully dubbed video. You provide a source video and a target
 language — the engine handles transcription, translation, voice cloning,
-lip-sync, and (optionally) burned-in captions.
+lip-sync, and SRT/VTT caption files.
 
 This is **not** new-video generation. The presenter, performance, framing, and
 brand assets in the original video are preserved. Translation rides on top of
@@ -111,7 +111,8 @@ heygen video-translate
     ├── srt get <id>            # download the extracted SRT
     ├── srt update <id>         # upload edited SRT
     └── generate <id>           # render the final video from approved SRT
-heygen asset create --file <path>   # for local source video uploads (max 32 MB)
+heygen asset create --file <path>   # local source video up to 50 MB
+heygen asset direct-uploads create # local source video over 50 MB (up to 200 MB)
 ```
 
 Every command supports `--help`. Use `--request-schema` on any `create` to see the full JSON body. CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, exit codes `0` ok · `1` API · `2` usage · `3` auth · `4` timeout. Add `--wait` on `create` to block until the job completes (default timeout 20m).
@@ -172,7 +173,7 @@ The list contains exact strings ("Spanish (Spain)", "Chinese (Mandarin, Simplifi
 |--------------------------|-------|
 | Public HTTPS URL (no auth, returns video MIME on `HEAD`) | Pass directly as `{type: "url", url: "..."}` |
 | Auth-walled URL, 403, 404, or HTML response | Tell the user, ask for a public URL or local file |
-| Local file path | Upload via `heygen asset create --file <path>` (CLI) or `upload_asset` (MCP). Max 32 MB. Use the returned `asset_id` as `{type: "asset_id", asset_id: "..."}` |
+| Local file path | Up to 50 MB: upload via `heygen asset create --file <path>` (CLI) or `upload_asset` (MCP). Larger video, up to 200 MB: direct upload (`heygen asset direct-uploads create`, PUT the bytes, `heygen asset complete create <asset_id>`). Use the returned `asset_id` as `{type: "asset_id", asset_id: "..."}` |
 | Existing HeyGen asset_id | Pass directly as `{type: "asset_id", asset_id: "..."}` |
 
 📖 **Asset routing edge cases (very large files, presigned URLs, auth-walled sources) → [references/asset-routing.md](references/asset-routing.md)**
@@ -183,17 +184,19 @@ Pick one profile based on the source. Don't list all five to the user — propos
 
 | Profile | Use when | Flags |
 |---------|----------|-------|
-| **Talking head / presenter** (default) | One person speaks to camera; clean audio | `mode: precision`, `enable_speech_enhancement: true`, `enable_caption: true`, `enable_dynamic_duration: true`, `keep_the_same_format: true` |
-| **Podcast / audio-only** | The visual is static, doesn't matter, or doesn't exist | `mode: precision`, `translate_audio_only: true`, `enable_speech_enhancement: true`, `enable_caption: true` |
+| **Talking head / presenter** (default) | One person speaks to camera; clean audio | `mode: precision`, `enable_speech_enhancement: true`, `enable_dynamic_duration: true`, `keep_the_same_format: true` |
+| **Podcast / audio-only** | The visual is static, doesn't matter, or doesn't exist | `mode: precision`, `translate_audio_only: true`, `enable_speech_enhancement: true` |
 | **Music / high-soundtrack** | Background music interferes with speech | `mode: precision`, `disable_music_track: true`, `enable_speech_enhancement: true`, `enable_dynamic_duration: true`, `keep_the_same_format: true` |
 | **Multi-speaker** | Two or more distinct speakers | Talking-head defaults + `speaker_num: <count>`. Speaker count is REQUIRED here — don't guess. |
-| **Corporate / branded** | Brand voice, glossary discipline, high-stakes | Talking-head defaults + (if user has one) `brand_voice_id`. Strongly consider proofreads for this profile. |
+| **Corporate / branded** | Brand voice, glossary discipline, high-stakes | Talking-head defaults + (if user has one) `brand_glossary_id` (`heygen brand glossaries list`). Strongly consider proofreads for this profile. |
 
 **Always:**
 - `mode: "precision"` unless the user explicitly asks for "fast" / "quick" / "speed".
 - `enable_dynamic_duration`: set based on the user's answer to the duration flexibility question in Phase 1. Default `true` (recommended) — lets translated speech breathe instead of being crammed into the source's exact timing. Set `false` only when the user explicitly needs fixed-length output. Tonal compression makes flexibility especially important for en→zh, en→ja, en→ko (Asian languages run shorter); de→en, ja→en (run longer); ar/he/ur (RTL + register shifts).
 - `keep_the_same_format: true` for visual translations — preserves the source's resolution and bitrate so the dubbed video matches the original's encoding.
 - `enable_watermark: false` (the default).
+- Don't send `enable_caption`: it no longer changes anything. Captions always come back as SRT and VTT files (see Captions below).
+- Use `brand_glossary_id` for glossaries. `brand_voice_id` is its deprecated former name; both resolve to the same glossary.
 
 ### Phase 3 — Submit + Poll
 
@@ -215,7 +218,6 @@ create_video_translation(
   output_languages=["Spanish (Spain)"],
   mode="precision",
   enable_speech_enhancement=true,
-  enable_caption=true,
   enable_dynamic_duration=true,
   keep_the_same_format=true,
   speaker_num=<n>,           # only when known multi-speaker
@@ -228,7 +230,6 @@ heygen video-translate create \
   -d '{"video":{"type":"url","url":"https://..."},"output_languages":["Spanish (Spain)","Japanese (Japan)"]}' \
   --mode precision \
   --enable-speech-enhancement \
-  --enable-caption \
   --enable-dynamic-duration \
   --keep-the-same-format \
   --speaker-num 1 \
@@ -244,7 +245,7 @@ Use `--wait` on `create` to block until completion when running ONE language. Fo
 ```bash
 # CLI mode polling (background)
 heygen video-translate get <video-translation-id>
-# Returns { data: { status: "pending"|"running"|"completed"|"failed", video_url, ... } }
+# Returns { data: { status: "pending"|"running"|"completed"|"failed", video_url, srt_caption_url?, vtt_caption_url?, ... } }
 ```
 
 Polling cadence: 30s for the first 3 minutes, then 60s. Most translations complete in 5–15 min; some (long videos, batched languages) take 30+ min. Hard timeout: 60 min per translation — beyond that, treat as stuck and surface the issue.
@@ -305,7 +306,7 @@ heygen video-translate get <vid-id>
 One message per completed language. Format:
 
 > ✅ Spanish (Spain) — <video_url>
-> 1m 47s, precision mode, captions on.
+> 1m 47s, precision mode. Captions: <srt_caption_url> (SRT) · <vtt_caption_url> (VTT)
 
 If a language failed: one short line with the cause (from troubleshooting reference). Don't flood the user with retry options unless they ask. If the user batched many languages, deliver each as it completes — don't wait for all to finish before posting any.
 
@@ -340,13 +341,13 @@ A 30-second triage in Phase 2 saves 10–30 minutes of bad translation. Watch/li
 
 - **Audio:** Is the speech clear? Background music dominant? Noise / hiss? → if speech is unclear, default `enable_speech_enhancement: true`. If music dominates, `disable_music_track: true`. If both, warn the user that quality may be lower regardless of flags.
 - **Face visibility:** Is the speaker's face on-camera most of the time, front-facing, well-lit? → heavy occlusion (sunglasses, hands on face), profile-only shots, very fast cuts, or sub-720p faces all cap lip-sync quality.
-- **Text on screen:** Burned-in captions in the source language? → these don't get re-rendered. They'll remain in the source language in the dubbed output. If the user wants new-language captions, they'll have two caption tracks — propose `enable_caption: true` AND warn about the existing burn-in.
+- **Text on screen:** Burned-in captions in the source language? → these don't get re-rendered. They'll remain in the source language in the dubbed output. New-language captions arrive as SRT/VTT files, so warn that burning them in on top would stack two caption layers.
 
 ### Locale-pair gotchas
 
 - **Tonal compression / expansion.** en→zh, en→ja, en→ko run ~30% shorter; de→en, ja→en run longer; en→ar/he typically expands. Dynamic duration (the Phase 1 duration flexibility question) is especially important for these pairs — without it, en→zh sounds artificially slow (speech crammed to fit a 30%-too-long timeline). If the user opted for fixed-length output, warn them that quality will degrade on high-compression pairs.
 - **Formality / register.** ja-JP (敬語/keigo), ko-KR (honorifics), de-DE (Sie vs du), th-TH (royal/polite/casual), id-ID (formal vs colloquial) — the engine picks neutral-formal by default. If the source is conversational and the user wants matching register in target, flag it in proofread or pre-warn that it'll sound slightly more formal than the original.
-- **RTL languages.** Arabic, Hebrew, Urdu, Persian — captions render right-to-left. Burned-in captions can collide with the source video's lower-third graphics on the wrong side. If the source has on-screen text or graphics in the lower-third, propose audio-only translation OR proofread with caption styling review.
+- **RTL languages.** Arabic, Hebrew, Urdu, Persian — captions render right-to-left. If the user burns the SRT/VTT into the picture, it can collide with the source video's lower-third graphics on the wrong side. If the source has on-screen text or graphics in the lower-third, deliver the caption files as sidecars, or proofread with caption styling review.
 - **Regional variants matter.** Spanish (Spain) vs Spanish (Mexico) vs Spanish (Argentina) have distinctly different vocabulary, intonation, and speech rate. Latin American audiences often perceive Castilian Spanish as foreign. Default to the user's stated audience region; if unspecified for Spanish, ask once. Same for Portuguese (Portugal vs Brazil), French (France vs Canada vs Switzerland), Arabic (which has 19 region variants).
 - **Mandarin specifically.** "Chinese (Mandarin, Simplified)" is the standard default for mainland China audiences. "Chinese (Cantonese, Traditional)" for Hong Kong / overseas Cantonese-speaking diaspora. "Chinese (Taiwanese Mandarin, Traditional)" for Taiwan. These are not interchangeable.
 
@@ -368,9 +369,9 @@ Lip-sync degrades on:
 
 If the user's source has these conditions, warn them in Phase 1/2: *"Heads up — the source has [X], so lip-sync won't be as tight as it would on a static talking-head. Want me to proceed anyway, or switch to audio-only translation?"*
 
-### Captions: burned-in vs sidecar
+### Captions
 
-`enable_caption: true` produces captions burned into the video by default. Pros: no separate file, plays anywhere. Cons: not editable later, can collide with source graphics, fixed font/style. For high-stakes content where the user might want to restyle captions (brand kit, language-specific font), prefer the proofreads workflow — it gives an SRT they can use as a sidecar caption file.
+A completed translation returns presigned `srt_caption_url` and `vtt_caption_url` next to `video_url`. Each field appears only once that file exists, so check it is present before using it. `enable_caption` is kept for compatibility and no longer changes anything; whether captions are shown is a download-side choice (the user's player or editor). To edit the subtitles before the final render, use the proofreads workflow.
 
 ### Audio-only translation
 
@@ -385,7 +386,7 @@ Output is an audio file (typically MP3). Tell the user how to use it: *"This giv
 
 Translations bill by source video duration. A 5-minute video translated into 5 languages = 25 billable minutes. Surface time and cost expectations in Phase 1 when the user requests batches: *"That's 5 languages × 5 minutes = ~25 min of translation time. Each one will take 10–20 min to render. Sound good?"*
 
-Don't quote dollar figures (pricing changes, varies by plan). Quote source minutes × language count, plus an honest render-time range.
+Don't quote dollar figures from memory (pricing changes, varies by plan). Quote source minutes × language count, plus an honest render-time range. For an exact price before submitting, `POST /v3/pricing/estimate` with `type: "POST /v3/video-translations"` and the unchanged request body returns the cost (`api_credit`, `usd` or `plan_credit`) without charging anything; pass `duration_seconds` for a URL source. Billing uses the source duration even with `enable_dynamic_duration`.
 
 ### Failure-mode decoder
 
@@ -399,7 +400,7 @@ Common error responses → human-readable causes → next action:
 | `failed` with "speaker detection" | `speaker_num` mismatched actual speakers, or audio is too noisy | Re-submit with correct speaker count or `enable_speech_enhancement: true` |
 | Stuck >30 min in `running` | Backend queue / occasional stalls | Check status, give it 60 min total, then surface to user |
 | Lip-sync looks bad on output | Source face conditions (see lip-sync ceiling) | Re-frame expectation; offer audio-only as alternative |
-| Captions in wrong direction | RTL language with burned-in caption colliding with source layout | Switch to proofread + sidecar SRT |
+| Captions in wrong direction | RTL captions burned in over the source layout | Deliver the SRT/VTT as sidecars, or proofread |
 
 📖 **Full error → action table including auth and asset upload errors → [references/troubleshooting.md](references/troubleshooting.md)**
 
@@ -426,7 +427,7 @@ Don't surface this *after* a bad result. Surface it in Phase 2.
 
 Currently best-supported via the proofreads workflow but not yet first-class flags:
 
-- **Brand glossary / do-not-translate lists.** Inject during proofread by reverting auto-translated terms in the SRT. The `brand_voice_id` flag is for voice consistency across translations, not for glossaries.
+- **Brand glossary / do-not-translate lists.** First-class: pass `brand_glossary_id` (`--brand-glossary-id`) on `create` or on a proofread session. Its `do_not_translate_terms` stay as written and its `forced_translations` are inserted verbatim. `brand_voice_id` is the deprecated former name for the same field. Without a glossary, revert auto-translated terms in the proofread SRT.
 - **Custom SRT input.** Supported via `srt` field (Enterprise plan) on `create`, or via `proofreads srt update` for any plan. Use `srt_role: "input"` to apply YOUR subtitles to the source language; `output` to apply them as the target-language captions.
 - **Partial translation.** `start_time` / `end_time` in seconds. Useful for "translate just minute 2:00–4:00".
 - **Multi-language batch.** Already supported — pass multiple values to `--output-languages` (CLI) or `output_languages` array (MCP). One job ID returned per language.

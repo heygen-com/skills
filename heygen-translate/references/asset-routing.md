@@ -31,8 +31,9 @@ What did the user give you?
 
 2. Local file path?
    ↓ Check size
-   - ≤32 MB → Upload via heygen asset create → use returned {type:"asset_id"}
-   - >32 MB → Re-encode lower bitrate, OR host externally, OR use presigned URL
+   - ≤50 MB → Upload via heygen asset create → use returned {type:"asset_id"}
+   - 50–200 MB → Direct upload (heygen asset direct-uploads create → PUT → heygen asset complete create)
+   - >200 MB → Re-encode lower bitrate, OR host externally
 
 3. HeyGen asset_id (from a previous step)?
    ↓ Pass directly
@@ -81,7 +82,21 @@ Capture `.data.asset_id` and pass as:
 { "type": "asset_id", "asset_id": "<id>" }
 ```
 
-**Size limit: 32 MB.** Larger files fail with `400`. Options:
+**Size limit: 50 MB** (32 MB for an image) for `heygen asset create`. Larger
+files fail with `400`.
+Video up to **200 MB** goes through direct upload instead: three calls, and
+the bytes go straight to S3.
+
+```bash
+heygen asset direct-uploads create \
+  --filename source.mp4 --content-type video/mp4 \
+  --size-bytes $(stat -f%z source.mp4 2>/dev/null || stat -c%s source.mp4)
+# PUT the file to .data.upload_url with every header in .data.upload_headers
+# (no API key header), within 24 hours, then:
+heygen asset complete create <asset_id>
+```
+
+The returned `asset_id` works like any other. Over 200 MB, options:
 
 ### Option A — Re-encode
 

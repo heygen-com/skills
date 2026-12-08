@@ -143,8 +143,8 @@ Three skills that work standalone or chain together:
 
 | Skill | What it does | Invoke |
 |-------|-------------|--------|
-| **heygen-avatar** | Photo → persistent digital twin (face + voice). Reusable across every video. | `/heygen-avatar` |
-| **heygen-video** | Idea → script → prompt-engineered video with your avatar delivering the message. | `/heygen-video` |
+| **heygen-avatar** | Photo → persistent digital twin (face + voice), rendered on HeyGen Avatar 6. Reusable across every video. | `/heygen-avatar` |
+| **heygen-video** | Idea → script → prompt-engineered video with your avatar delivering the message. Also routes to HeyGen's own models: Avatar 6 for direct presenter videos, HeyGen Video for short generated clips, HeyGen Image and HeyGen Voice. | `/heygen-video` |
 | **heygen-translate** | Existing video → translated and dubbed version with voice cloning and lip-sync. 175+ languages. | `/heygen-translate` |
 
 **heygen-avatar** creates the identity. **heygen-video** uses it. **heygen-translate** localizes finished videos.

@@ -78,15 +78,16 @@ to proofread mode** — even if the video is short.
 
 Right-to-left languages: Arabic, Hebrew, Urdu, Persian (Farsi), Pashto.
 
-**Burned-in caption collision.** When `enable_caption: true`, the engine
-renders captions as a lower-third overlay. RTL captions render right-justified.
-If the source video has on-screen text, lower-third graphics, or speaker
-chyrons in that area, the captions WILL collide visually.
+**Caption collision.** Captions come back as SRT and VTT files
+(`srt_caption_url`, `vtt_caption_url`); `enable_caption` no longer changes
+anything. RTL captions render right-justified, so if the user burns them into
+a source with on-screen text, lower-third graphics, or speaker chyrons, they
+WILL collide visually.
 
-**Action:** for RTL targets with any source-side lower-third graphics, default
-to the proofreads workflow. Generate the SRT, deliver it as a sidecar caption
-file, and let the user (or their editor) place captions where they don't
-collide.
+**Action:** for RTL targets with any source-side lower-third graphics, deliver
+the caption files as sidecars and let the user (or their editor) place
+captions where they don't collide. Use the proofreads workflow when they want
+to edit the text first.
 
 **Voice direction.** RTL is text-direction only — voice clone and audio dub
 work the same as any other language.
@@ -162,15 +163,15 @@ If the source video has captions burned in (subtitles in the source language
 already on-screen), they will REMAIN in the source language in the dubbed
 output. The translation engine doesn't re-render existing visuals.
 
-If the user wants new-language captions: with `enable_caption: true`, you'll
-get TWO caption tracks visible — the source's burned-in captions AND the new
-target-language captions. This is almost never what the user wants.
+New-language captions arrive as SRT/VTT files. If the user burns them in,
+they'll get TWO caption tracks visible — the source's burned-in captions AND
+the new target-language captions. This is almost never what the user wants.
 
 **Action:** in Phase 2 source-quality triage, watch the first few seconds. If
 you see burned-in captions, surface in Phase 1: *"Heads up — your source has
-subtitles burned in already. Those will stay in the dubbed video. Want me to
-turn off new captions to avoid two layers, or do you have a clean source
-without subtitles?"*
+subtitles burned in already. Those will stay in the dubbed video. I'll hand you the
+new captions as separate files rather than burning them in, or do you have a
+clean source without subtitles?"*
 
 ---
 

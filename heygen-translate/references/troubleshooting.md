@@ -15,7 +15,6 @@ heygen video-translate create -d '...' \
   --output-languages "Spanish (Spain)" \
   --mode precision \
   --enable-speech-enhancement \
-  --enable-caption \
   --enable-dynamic-duration \
   --keep-the-same-format \
   --wait \
@@ -35,7 +34,7 @@ together. Strategy: submit without `--wait`, capture the array of
 # Submit
 heygen video-translate create -d '...' \
   --output-languages "Spanish (Spain)" "Japanese (Japan)" "German (Germany)" \
-  --mode precision --enable-speech-enhancement --enable-caption \
+  --mode precision --enable-speech-enhancement \
   --enable-dynamic-duration --keep-the-same-format \
   > /tmp/translation-batch.json
 
@@ -130,10 +129,13 @@ file. For local files, route through `heygen asset create --file`.
 The asset_id was for a different account, was deleted, or doesn't exist.
 Re-upload via `heygen asset create --file <path>`.
 
-**File >32 MB:**
-HeyGen asset upload caps at 32 MB. Options:
+**File >50 MB:**
+`heygen asset create` caps at 50 MB (32 MB for an image). Options:
 
-1. Re-encode the source at lower bitrate (often a 32 MB file is over-encoded).
+0. Direct upload takes video up to 200 MB: `heygen asset direct-uploads create`,
+   PUT the bytes to `upload_url`, then `heygen asset complete create <asset_id>`.
+   See [asset-routing.md](asset-routing.md).
+1. Re-encode the source at lower bitrate (often a 50 MB file is over-encoded).
 2. Host the file at a public URL (S3, Bucket, etc.) and pass as `{type:"url"}`.
 3. Use a presigned URL if it's behind auth — make sure the URL is reachable
    without additional headers.
@@ -227,9 +229,15 @@ Presigned URLs from HeyGen expire. Re-fetch with `heygen video-translate get
 <id>` to get a fresh URL.
 
 **Captions in wrong direction (RTL languages):**
-Burned-in captions for Arabic / Hebrew / Urdu / Persian render right-to-left
-and may collide with source video graphics in the lower-third. Switch to the
-proofreads workflow and use the SRT as a sidecar caption file.
+Arabic / Hebrew / Urdu / Persian captions render right-to-left and, when
+burned in, may collide with source video graphics in the lower-third. Deliver
+`srt_caption_url` / `vtt_caption_url` as sidecar files instead, or use the
+proofreads workflow to edit them first.
+
+**No caption URLs on the result:**
+`srt_caption_url` and `vtt_caption_url` are left out of the response (not
+`null`) until each file exists. Re-fetch with `heygen video-translate get <id>`.
+`enable_caption` no longer affects this.
 
 ### Lip-sync quality issues
 

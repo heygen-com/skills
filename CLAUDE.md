@@ -31,6 +31,7 @@ heygen-skills/
 │   └── references/             # On-demand docs, loaded per phase
 │       ├── asset-routing.md
 │       ├── avatar-creation.md
+│       ├── heygen-models.md    # Avatar 6, HeyGen Video/Image/Voice (shared copy)
 │       └── troubleshooting.md
 ├── heygen-video/               # Self-contained skill
 │   ├── SKILL.md                # Video production workflow (7-stage pipeline)
@@ -38,6 +39,7 @@ heygen-skills/
 │   │   ├── asset-routing.md
 │   │   ├── avatar-discovery.md
 │   │   ├── frame-check.md
+│   │   ├── heygen-models.md    # Avatar 6, HeyGen Video/Image/Voice
 │   │   ├── motion-vocabulary.md
 │   │   ├── official-prompt-guide.md
 │   │   ├── prompt-craft.md

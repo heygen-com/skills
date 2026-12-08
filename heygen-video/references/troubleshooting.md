@@ -128,10 +128,13 @@ Two ways to generate a video. Different pricing, different trade-offs.
 
 | | **Direct Video** | **Video Agent** |
 |---|-------------------|-----------------|
-| Command / Tool | `heygen video create` / no MCP tool yet | `heygen video-agent create` / `create_video_agent` |
+| Command / Tool | `heygen video create` / `create_video_from_avatar`, `create_video_from_image` | `heygen video-agent create` / `create_video_agent` |
 | Input | Full script + avatar + voice + scene JSON | Prompt + optional avatar/voice/style |
 | Control | You author every scene | Video Agent plans scenes, pacing, motion |
-| Pricing | ~$0.0333/sec | ~$0.10/sec |
+| Avatar engine | Avatar 6 (`heygen-avatar-6`, `heygen-avatar-6-turbo`); check the look's `supported_api_engines` | Chosen by Video Agent |
+| Pricing | Per second, by engine and resolution; `service_tier: "fast"` is 2× | Per second of output |
 | When to use | Deterministic multi-scene videos, tight control, bulk generation | Creative intros, messages, "make a video about X" requests |
 
 The default in this skill is **Video Agent** — it's what `heygen-video` is built around. Drop to Direct Video only for batch or highly scripted workflows where Agent's autonomy is overhead.
+
+Don't quote per-second rates from memory; `POST /v3/pricing/estimate` does not price `POST /v3/videos`, so point the user to the pricing page. Engine fields, motion controls and the Fast tier → [heygen-models.md](heygen-models.md).
