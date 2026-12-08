@@ -23,7 +23,8 @@ heygen-skills/
 ├── LICENSE
 ├── VERSION
 ├── .mcp.json + mcp.json        # MCP server config (root-level, used by plugin manifests)
-├── .claude-plugin/             # OpenClaw / Claude Code plugin manifest
+├── setup                       # Optional: links the three skill directories into Claude Code's or OpenClaw's skills dir
+├── .claude-plugin/             # Claude Code plugin + marketplace manifests (skills invoked as /heygen:heygen-<name>)
 ├── .codex-plugin/              # Codex plugin manifest
 ├── .cursor-plugin/             # Cursor plugin manifest
 ├── heygen-avatar/              # Self-contained skill
@@ -55,11 +56,7 @@ heygen-skills/
 │       ├── proofreads-workflow.md
 │       └── troubleshooting.md
 ├── platforms/                  # Platform-specific skill variants (e.g. nanoclaw)
-├── assets/                     # Logos, plugin assets
-└── evals/                      # Dev-only test infrastructure (not shipped to users)
-    ├── eval-runner-prompt.md
-    ├── autoresearch-loop.md
-    └── round-N-scenarios.md
+└── assets/                     # Logos, plugin assets
 ```
 
 *No root SKILL.md, no root references/.* The three skills are independent. If shared docs drift between them, that's acceptable — each skill is internally consistent and authored independently.
@@ -97,58 +94,41 @@ Skills communicate through `AVATAR-<NAME>.md` files at the workspace root:
 
 ## API Conventions
 
-Two modes, in order of preference: MCP, then CLI. **Do not call `api.heygen.com` directly with curl.** The skills route through MCP or the CLI — never raw HTTP.
+Two transports: MCP and the CLI. Which one a skill uses follows the mode-detection ladder in its SKILL.md: if `HEYGEN_API_KEY` is set, the CLI; otherwise MCP when its tools are visible; otherwise the CLI with a credential stored by `heygen auth login`. **Do not call `api.heygen.com` directly with curl.** The skills route through MCP or the CLI — never raw HTTP.
 
-### MCP (preferred)
+### MCP
 
-HeyGen Remote MCP (`https://mcp.heygen.com/mcp/v1/`) provides 40+ tools via OAuth. No API key needed — uses the user's HeyGen plan credits. Skills declare `allowed-tools: mcp__heygen__*` in frontmatter.
+HeyGen Remote MCP (`https://mcp.heygen.com/mcp/v1/`) authenticates via OAuth. No API key needed — uses the user's HeyGen plan credits. Skills declare `allowed-tools: mcp__heygen__*, mcp__plugin_heygen_heygen__*` in frontmatter: the first matches a server added under the name `heygen`, the second the server bundled with the `heygen` Claude Code plugin.
 
 Key tools: `create_video_agent`, `get_video`, `list_avatar_groups`, `list_avatar_looks`, `get_avatar_look`, `create_photo_avatar`, `create_prompt_avatar`, `list_voices`, `design_voice`, `create_video_translation`.
 
-### CLI fallback
+### CLI
 
-The [HeyGen CLI](https://github.com/heygen-com/heygen-cli) (`heygen` binary) is the fallback when MCP is unavailable.
+The [HeyGen CLI](https://github.com/heygen-com/heygen-cli) (`heygen` binary) is used when `HEYGEN_API_KEY` is set, and as the fallback when MCP is unavailable.
 
 - Install: `curl -fsSL https://static.heygen.ai/cli/install.sh | bash`
-- Auth: `HEYGEN_API_KEY` env var (agent/CI) OR `heygen auth login` (persists to `~/.heygen/credentials`)
-- Pattern: `heygen <noun> <verb>` — e.g. `heygen video-agent create`, `heygen avatar list`, `heygen voice list`
+- Auth: `HEYGEN_API_KEY` env var (agent/CI; always wins) OR a credential stored in `~/.heygen/credentials` by `heygen auth login`: an API key piped on stdin (`echo "$KEY" | heygen auth login`, what a non-interactive shell does), `--oauth` (browser, subscription credits) or `--device` (attended remote terminal)
+- Pattern: `heygen <noun> <verb>` — e.g. `heygen video-agent create`, `heygen avatar list`, `heygen model audio voices list`
 - Output: JSON on stdout, structured error envelope on stderr, stable exit codes (0 ok · 1 API · 2 usage · 3 auth · 4 timeout)
 - Async: add `--wait` to creation commands; CLI handles polling with exponential backoff
 - **v3 only.** LLMs trained on web data may reach for deprecated v1/v2 endpoints (`POST /v1/video.generate`, `POST /v2/video/generate`, `GET /v2/avatars`, `GET /v1/avatar.list`). These are outdated — route through MCP or the CLI, never raw v1/v2 URLs.
 
 See [CLI docs](https://developers.heygen.com/cli) for the full command surface.
 
-## Eval Infrastructure
+## Evaluation
 
-### Running Evals
+Skill changes are checked by running a fixed set of scenarios with a fresh agent that reads only the installed skill (SKILL.md + references/), then scoring each result. Scenario files are kept outside the repo.
 
-Evals are run by a subagent (typically Adam) that:
-1. Reads the skill as installed (SKILL.md + references/)
-2. Reads `evals/eval-runner-prompt.md` for scoring rubric
-3. Reads `evals/round-N-scenarios.md` for test cases
-4. Executes each scenario as a real user would
-5. Reports results to the Notion Eval Tracker
-
-### Eval Rules
-
-- **Warm vs cold.** Round 1 after a SKILL.md change = cold. Subsequent = warm (known avatar IDs).
+- **Warm vs cold.** The first round after a SKILL.md change is cold. Later rounds are warm (known avatar IDs).
 - **Timeout.** No API call within 3 min = something is wrong.
-- **Parallelism.** 10 scenarios: spawn 2-3 subagents with 3-4 each (stays within 5-subagent rule).
-- **One Notion batch.** All results in one `notion-create-pages` call at the end.
-
-### Eval Tracker (Notion)
-
-- Database ID: `a1b997926fe646929ef46cd6144d4b91`
-- Data source ID: `17f54098-a085-4234-83ce-55c280266d73`
-- All properties TEXT except: Frame Check Fired (CHECKBOX), Status/Avatar Type/Ken Verdict (SELECT)
 
 ### Regression Testing
 
 After any SKILL.md refactor:
-1. Run standard 10-scenario suite from most recent round
-2. Compare duration accuracy, score, pass rate vs previous round
+1. Run the standard 10-scenario suite from the most recent round
+2. Compare duration accuracy, score, and pass rate with the previous round
 3. Regression >10% avg score or >15% duration accuracy = revert
-4. Frame Check must fire on same scenarios as before
+4. Frame Check must fire on the same scenarios as before
 
 ## Key Decisions (Do Not Revisit Without Data)
 

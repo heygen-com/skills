@@ -63,7 +63,7 @@ After ClawHub install, jump straight to **Step 2** (API key) and then
 ## Step 2: Get the user's HeyGen API key (or detect MCP)
 
 **First, detect whether the user already has the HeyGen MCP server connected.**
-If `mcp__heygen__*` tools are visible in the toolset, MCP is the path of least
+If `mcp__heygen__*` (or, from the Claude Code plugin, `mcp__plugin_heygen_heygen__*`) tools are visible in the toolset, MCP is the path of least
 resistance — OAuth, no key handling, consumes the user's HeyGen plan credits.
 
 If MCP is detected and the user is happy with it, **skip to Step 5 (avatar creation)**.
@@ -75,8 +75,8 @@ But before you do, warn them:
 > MCP, unset `HEYGEN_API_KEY`.
 
 **If MCP is not connected**, ask the user for their HeyGen API key. They get
-it from [app.heygen.com/api](https://app.heygen.com/api) (Settings → API → New
-Key). Tell them: *the key is shown once, copy it before closing the modal.*
+it from [app.heygen.com/settings?nav=API](https://app.heygen.com/settings?nav=API)
+(Settings → API → New Key). Tell them: *the key is shown once, copy it before closing the modal.*
 
 The HeyGen API is currently pay-as-you-go in credits — no free tier. Avatar
 videos render on Avatar 6, HeyGen's newest avatar engine, and cost depends on
@@ -102,8 +102,9 @@ agent's process inherits the parent shell's env — if the agent runs in a
 separate process from the user's terminal, they'll need to restart the agent
 host, not just re-source the shell.
 
-If the user prefers a project-local key, drop it in `.env` and tell the user
-to never commit it. The `.env.example` file shows the expected variable name.
+If the user prefers a project-local key in a `.env` file (`HEYGEN_API_KEY=...`),
+tell them never to commit it. The CLI does not read `.env` files itself, so the
+variable still has to be loaded into the agent's environment.
 
 For the OpenClaw plugin path (Step 4 Option A), the key is read from the same
 `HEYGEN_API_KEY` env var. The plugin does not require a separate config step.
@@ -116,7 +117,7 @@ mode-detection ladder in each skill's SKILL.md (e.g. [`heygen-video/SKILL.md`](.
 
 > 1. **OpenClaw plugin** if `video_generate` exposes `heygen/video_agent_v3`
 > 2. **CLI (API-key override)** if `HEYGEN_API_KEY` is set AND `heygen --version` exits 0
-> 3. **MCP** if no API key set AND `mcp__heygen__*` tools visible
+> 3. **MCP** if no API key set AND HeyGen MCP tools visible
 > 4. **CLI (fallback)** if MCP unavailable AND `heygen --version` exits 0
 
 The critical rule: **setting `HEYGEN_API_KEY` short-circuits MCP detection**.
@@ -157,18 +158,25 @@ instead of spawning a CLI process.
 curl -fsSL https://static.heygen.ai/cli/install.sh | bash
 ```
 
-Then sign in:
+With `HEYGEN_API_KEY` set (Step 3) no login is needed. To store a credential
+instead, pick one:
 
 ```bash
-heygen auth login
+echo "$HEYGEN_API_KEY" | heygen auth login   # API key from stdin (what a non-interactive agent shell runs)
+heygen auth login --oauth                    # user signs in in the browser; uses subscription credits
+heygen auth login --device                   # user on a remote/headless terminal; refused in CI
 ```
 
-The CLI persists the key to `~/.heygen/credentials`. The skill detects the CLI
-via `heygen --version`.
+In a non-interactive shell (piped stdin, `CI=true`, `HEYGEN_NONINTERACTIVE=1`),
+plain `heygen auth login` skips the picker and reads an API key from stdin. In
+an interactive terminal it shows a picker defaulted to the API key. The CLI
+stores one credential at a time in `~/.heygen/credentials` (a new login
+replaces it), and `HEYGEN_API_KEY` always takes priority. Verify with
+`heygen auth status`. The skill detects the CLI via `heygen --version`.
 
 ### Option C: HeyGen MCP server (Claude Desktop, Claude Code with MCP, OpenClaw with MCP)
 
-If MCP is already wired up, the skill detects `mcp__heygen__*` tools and uses
+If MCP is already wired up, the skill detects the HeyGen MCP tools and uses
 them. No CLI install needed. Auth is OAuth; consumes the user's HeyGen plan
 credits (not API credits).
 
@@ -208,7 +216,7 @@ The skill will:
 6. Return `avatar_id` + `voice_id` for use in Step 7 (defaults).
 
 On the happy path, this step ends with both a named file (e.g.
-`AVATAR-EVE.md`, `AVATAR-ADAM.md`, `AVATAR-CLEO.md`) and a role-based
+`AVATAR-NOVA.md`, `AVATAR-ORION.md`, `AVATAR-CLEO.md`) and a role-based
 symlink (`AVATAR-AGENT.md` for agent target, `AVATAR-USER.md` for user
 target) at the workspace root. Named files are canonical; symlinks are
 pointers that consumer skills (heygen-video) can read for generic
@@ -303,8 +311,8 @@ openclaw config set plugins.entries.heygen.config.defaultStyleId  "<style_id>"
 ```
 
 For the **CLI path** (Option B), there are no avatar / voice / style config
-defaults: `heygen config set <key> <value>` only supports the keys `analytics`
-and `output`. Keep the ids in the `AVATAR-<NAME>.md` file (or your own notes)
+defaults: `heygen config set <key> <value>` only supports the keys `analytics`,
+`output` and `update_check`. Keep the ids in the `AVATAR-<NAME>.md` file (or your own notes)
 and pass them to each command.
 
 For the **MCP path** (Option C), there are no per-skill defaults; the agent
@@ -346,6 +354,9 @@ let it do the rest.
 ```bash
 cd <install-path>/heygen-skills && git pull origin master
 ```
+
+Update the HeyGen CLI itself with `heygen update` (`heygen update --check` only
+reports whether a newer version exists).
 
 If the install was via ClawHub:
 
