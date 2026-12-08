@@ -165,7 +165,8 @@ Poll `get_avatar_look(look_id=<id>)` / `heygen avatar looks get <look_id>`
 until `status` leaves `processing`. A completed look returns
 `preview_image_url` and `supported_api_engines`. Render with Avatar 6
 (`heygen-avatar-6` or `heygen-avatar-6-turbo`) when that list includes it;
-an engine the look doesn't list returns `400`. See
+a request for an unlisted engine is refused (with `404` when the workspace
+doesn't have Avatar 6 access yet). See
 [`references/heygen-models.md`](heygen-models.md) for engines, motion
 controls, resolution, and the Fast tier.
 
@@ -216,6 +217,7 @@ offer to generate a short TTS sample via `create_speech` (MCP) or
 For a digital twin of the user, HeyGen Voice can clone their voice from one
 recording of about a minute: MCP `clone_voice(name=<name>, audio=[{"type":
 "asset_id", "asset_id": "<id>"}])`, then `get_voice` until `ACTIVE`; CLI
-`heygen voice clone create --voice-name <name>`. Only clone a voice the user
+`heygen voice clone create --voice-name <name> -d '{"audio": {"type":
+"asset_id", "asset_id": "<id>"}}'`. Only clone a voice the user
 owns or has permission to use. Details →
 [`references/heygen-models.md`](heygen-models.md).

@@ -137,4 +137,4 @@ Two ways to generate a video. Different pricing, different trade-offs.
 
 The default in this skill is **Video Agent** — it's what `heygen-video` is built around. Drop to Direct Video only for batch or highly scripted workflows where Agent's autonomy is overhead.
 
-Check exact prices with `POST /v3/pricing/estimate` instead of quoting rates from memory. Engine fields, motion controls and the Fast tier → [heygen-models.md](heygen-models.md).
+Don't quote per-second rates from memory; `POST /v3/pricing/estimate` does not price `POST /v3/videos`, so point the user to the pricing page. Engine fields, motion controls and the Fast tier → [heygen-models.md](heygen-models.md).

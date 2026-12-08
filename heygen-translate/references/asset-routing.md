@@ -31,8 +31,8 @@ What did the user give you?
 
 2. Local file path?
    ↓ Check size
-   - ≤32 MB → Upload via heygen asset create → use returned {type:"asset_id"}
-   - 32–200 MB → Direct upload (heygen asset direct-uploads create → PUT → heygen asset complete create)
+   - ≤50 MB → Upload via heygen asset create → use returned {type:"asset_id"}
+   - 50–200 MB → Direct upload (heygen asset direct-uploads create → PUT → heygen asset complete create)
    - >200 MB → Re-encode lower bitrate, OR host externally
 
 3. HeyGen asset_id (from a previous step)?
@@ -82,7 +82,8 @@ Capture `.data.asset_id` and pass as:
 { "type": "asset_id", "asset_id": "<id>" }
 ```
 
-**Size limit: 32 MB** for `heygen asset create`. Larger files fail with `400`.
+**Size limit: 50 MB** (32 MB for an image) for `heygen asset create`. Larger
+files fail with `400`.
 Video up to **200 MB** goes through direct upload instead: three calls, and
 the bytes go straight to S3.
 

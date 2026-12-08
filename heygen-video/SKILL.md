@@ -149,7 +149,7 @@ CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, ex
 
 **Quick Shot avatar rule:** If no AVATAR file exists, omit `avatar_id` and let Video Agent auto-select. If an AVATAR file exists, use it — and Frame Check STILL RUNS.
 
-**Direct Avatar / Model Clip:** narrower than a production, so skip Prompt Craft and Frame Check. Direct Avatar renders on Avatar 6 (`create_video_from_avatar`, Avatar 6 Turbo by default; CLI `heygen video create` with `"engine":{"type":"heygen-avatar-6"}`) after checking the look's `supported_api_engines`. Offer the Fast tier (`service_tier: "fast"`, up to 2.5× faster at 2× the price) only when the user asks for speed.
+**Direct Avatar / Model Clip:** narrower than a production, so skip Prompt Craft and Frame Check. Direct Avatar renders on Avatar 6 (`create_video_from_avatar`, Avatar 6 Turbo by default; CLI `heygen video create` with `"engine":{"type":"heygen-avatar-6"}`) after checking the look's `supported_api_engines`. Offer the Fast tier (`service_tier: "fast"`, faster rendering at 2× the price) only when the user asks for speed.
 
 **Dry-Run mode:** If user says "dry run" / "preview", run the full pipeline but present a creative preview at Generate instead of calling the API.
 

@@ -55,7 +55,7 @@ Upload to HeyGen:
 **MCP:** upload via the asset tool (depends on environment).
 **CLI:** `heygen asset create --file /path/to/file.png`
 
-Max 32MB per file. Returns JSON with the new `asset_id`.
+Max 50 MB per file (32 MB for an image). Returns JSON with the new `asset_id`.
 
 Or pass inline in `files[]`:
 ```json

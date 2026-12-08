@@ -22,9 +22,11 @@ When a row has no CLI command and MCP isn't connected, tell the user the step
 needs the HeyGen MCP server (or the API endpoint shown) rather than calling
 `api.heygen.com` from the shell.
 
-Before a costly render, `POST /v3/pricing/estimate` prices `POST /v3/videos`,
-`POST /v3/models/videos`, `POST /v3/models/images`, `POST /v3/models/avatars`
-and other create calls from their unchanged request body, without charging.
+`POST /v3/pricing/estimate` prices the `/v3/models/*` calls (HeyGen Video,
+Image and Voice, and the Avatar 6 Model API), video translations, lipsyncs
+and filler-word removals from their unchanged request body, without
+charging. It does **not** price `POST /v3/videos`, so there is no estimate
+for an Avatar 6 presenter render: don't quote one from memory.
 
 ---
 
@@ -40,8 +42,9 @@ photo from a script and voice, or from audio, on `POST /v3/videos`.
 
 **Check the look first.** `get_avatar_look(look_id=<id>)` (MCP) or
 `heygen avatar looks get <look_id>` (CLI) returns `supported_api_engines`.
-Request an engine only if it is listed there: an unlisted engine returns
-`400`. If neither Avatar 6 engine is listed, pick another look from the same
+Request an engine only if it is listed there; otherwise the request is
+refused (with `404` when the workspace doesn't have Avatar 6 access yet).
+If neither Avatar 6 engine is listed, pick another look from the same
 group or route the video through Video Agent.
 
 **MCP:** leave `engine` unset for Avatar 6 Turbo. Pass
@@ -82,9 +85,9 @@ and set the Avatar 6 engine the same way.
 | `engine.motion_expressiveness` | `default`, or `less` for fewer, smaller gestures and calmer expressions. Does not turn motion off. The old top-level `expressiveness` field is not accepted for Avatar 6. |
 | `engine.reference_look_id` | Optional. A consented digital-twin look in the same group whose footage drives the motion. Not for image videos. |
 | `motion_prompt` | Plain-language gestures, expression and posture. Overrides `motion_expressiveness` where they overlap. |
-| `resolution` | `1080p` (default) or `2k`. `720p` and `4k` are not available on Avatar 6. Free plans render at 720p. |
+| `resolution` | `1080p` (default) or `2k`. `720p` and `4k` are not available on Avatar 6. Exception: on a Free plan signed in through MCP or CLI OAuth, Avatar 6 renders at 720p. |
 | `aspect_ratio` | `16:9` (default), `9:16`, `1:1`, `4:5`, `5:4`, or `auto` (follows the source) |
-| `service_tier` | `default`, or `fast` for up to 2.5× faster rendering at 2× the price. Avatar 6 only, 1080p or 2K. |
+| `service_tier` | `default`, or `fast` for faster rendering at 2× the price. Avatar 6 only, 1080p or 2K. |
 
 **Fast tier.** `"service_tier": "fast"` doubles the cost, so use it only when
 the user asks for speed or agrees to the price. It speeds up the avatar render
@@ -120,12 +123,14 @@ pass. Modes:
 | `image_to_video` | A prompt and one image, used as the literal first frame | `image_to_video` |
 | `reference_to_video` | A prompt plus up to 9 images, 3 videos and 3 audio clips | `reference_to_video` |
 
-- `duration`: whole seconds 5–30, or `auto` (estimated from quoted dialogue
-  at 2.5 words per second; capped at 15 s over MCP). Set an explicit
+- `duration`: whole seconds 5–30, or `auto` (estimated from the quoted
+  dialogue in the prompt; capped at 15 s over MCP). Set an explicit
   duration for 16–30 s. `ultraquality` or `disabled` prompt enhancement caps
   at 15 s.
-- `resolution`: `768p` (default), `480p`, `1080p` or `2k`. 1080p and 2K bill
-  at 3× and render only in `16:9` or `9:16`.
+- `resolution`: `768p` (default), `480p`, `1080p` or `2k`. 1080p and 2K cost
+  more than 768p. For `text_to_video` and `reference_to_video` they render in
+  `16:9` or `9:16`; `image_to_video` follows the image's proportions at every
+  resolution.
 - `prompt_enhancement`: `turbo`, `quality` (default), `ultraquality`, or
   `disabled` to keep a long prompt word for word.
 - `seed`: set it to iterate one clause at a time; same seed and prompt give
@@ -196,7 +201,7 @@ Over MCP, omit `model` on `create_speech`: the server picks it for the plan.
 | Ready | Usually within seconds | After training; poll until `ACTIVE` |
 | Controls | `expressiveness_boost`, audio tags like `[laughs]`, `[whispers]` | `seed`, `speed`, `pitch_shift`, `<break time="0.5s"/>` |
 | MCP | `clone_voice(name, audio=[...])`, then `get_voice` | Created in the HeyGen app |
-| CLI | `heygen voice clone create --voice-name <name>` | — |
+| CLI | `heygen voice clone create --voice-name <name> -d '{"audio": {"type": "asset_id", "asset_id": "<id>"}}'` | — |
 
 **Re-voice a recording** in an instant voice, same words and timing:
 `convert_speech(voiceId, audio)` (up to 300 s).

@@ -129,13 +129,13 @@ file. For local files, route through `heygen asset create --file`.
 The asset_id was for a different account, was deleted, or doesn't exist.
 Re-upload via `heygen asset create --file <path>`.
 
-**File >32 MB:**
-`heygen asset create` caps at 32 MB. Options:
+**File >50 MB:**
+`heygen asset create` caps at 50 MB (32 MB for an image). Options:
 
 0. Direct upload takes video up to 200 MB: `heygen asset direct-uploads create`,
    PUT the bytes to `upload_url`, then `heygen asset complete create <asset_id>`.
    See [asset-routing.md](asset-routing.md).
-1. Re-encode the source at lower bitrate (often a 32 MB file is over-encoded).
+1. Re-encode the source at lower bitrate (often a 50 MB file is over-encoded).
 2. Host the file at a public URL (S3, Bucket, etc.) and pass as `{type:"url"}`.
 3. Use a presigned URL if it's behind auth — make sure the URL is reachable
    without additional headers.

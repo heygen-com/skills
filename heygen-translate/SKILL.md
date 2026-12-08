@@ -111,8 +111,8 @@ heygen video-translate
     ├── srt get <id>            # download the extracted SRT
     ├── srt update <id>         # upload edited SRT
     └── generate <id>           # render the final video from approved SRT
-heygen asset create --file <path>   # local source video up to 32 MB
-heygen asset direct-uploads create # local source video over 32 MB (up to 200 MB)
+heygen asset create --file <path>   # local source video up to 50 MB
+heygen asset direct-uploads create # local source video over 50 MB (up to 200 MB)
 ```
 
 Every command supports `--help`. Use `--request-schema` on any `create` to see the full JSON body. CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, exit codes `0` ok · `1` API · `2` usage · `3` auth · `4` timeout. Add `--wait` on `create` to block until the job completes (default timeout 20m).
@@ -173,7 +173,7 @@ The list contains exact strings ("Spanish (Spain)", "Chinese (Mandarin, Simplifi
 |--------------------------|-------|
 | Public HTTPS URL (no auth, returns video MIME on `HEAD`) | Pass directly as `{type: "url", url: "..."}` |
 | Auth-walled URL, 403, 404, or HTML response | Tell the user, ask for a public URL or local file |
-| Local file path | Up to 32 MB: upload via `heygen asset create --file <path>` (CLI) or `upload_asset` (MCP). Larger video, up to 200 MB: direct upload (`heygen asset direct-uploads create`, PUT the bytes, `heygen asset complete create <asset_id>`). Use the returned `asset_id` as `{type: "asset_id", asset_id: "..."}` |
+| Local file path | Up to 50 MB: upload via `heygen asset create --file <path>` (CLI) or `upload_asset` (MCP). Larger video, up to 200 MB: direct upload (`heygen asset direct-uploads create`, PUT the bytes, `heygen asset complete create <asset_id>`). Use the returned `asset_id` as `{type: "asset_id", asset_id: "..."}` |
 | Existing HeyGen asset_id | Pass directly as `{type: "asset_id", asset_id: "..."}` |
 
 📖 **Asset routing edge cases (very large files, presigned URLs, auth-walled sources) → [references/asset-routing.md](references/asset-routing.md)**
