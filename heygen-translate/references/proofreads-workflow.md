@@ -54,7 +54,7 @@ proofread session  ----->  edited SRT      replace SRT         video_translation
 - `mode`: `"speed"` or `"precision"` — `precision` is recommended; final render quality follows from this
 - `speaker_num`: integer, sets diarization expectation
 - `enable_speech_enhancement`, `disable_music_track`, `enable_video_stretching`, `keep_the_same_format`: booleans matching the same flags on `create`
-- `brand_voice_id`: optional brand voice
+- `brand_glossary_id`: optional brand glossary (`--brand-glossary-id`; `brand_voice_id` is the deprecated alias)
 - `folder_id`: optional project folder
 - `srt`: OPTIONAL initial SRT to seed the proofread session — `{type:"url",url:"..."}` (asset_id route is also accepted by the schema but only specific media types upload via `heygen asset create` — see Caveats below)
 

@@ -3,7 +3,7 @@ version: 3.2.0 # x-release-please-version
 name: heygen-avatar
 description: |
   Create a persistent HeyGen avatar — a reusable face + voice identity for the agent,
-  the user, or any named character — powered by HeyGen Avatar V technology.
+  the user, or any named character — rendered with HeyGen Avatar 6, the newest avatar engine.
   Prompt-based creation by default (description → HeyGen builds it); photo upload is
   optional for real-person digital twins.
   Use when: (1) giving the agent a face + voice so it can present videos
@@ -246,16 +246,16 @@ Two modes:
 Creates a brand new character with its own group.
 
 **Mode 2 — New look** (include `avatar_group_id`):
-Adds a variation to an existing character. Read the Group ID from the AVATAR file.
+Adds a variation to an existing character. Read the Group ID from the AVATAR file. For a prompt look, also pass one of the character's looks as `avatar_id`: that look's image keeps the face consistent, while `avatar_group_id` alone only decides where the new look is saved.
 
 Two creation types:
 
 **Type A — From prompt (AI-generated appearance):**
 
-**MCP:** `create_prompt_avatar(name=<name>, prompt=<appearance>, avatar_group_id=<optional>)`
-**CLI:** `heygen avatar create -d '{"type":"prompt","name":"...","prompt":"...","avatar_group_id":"..."}'` (accepts inline JSON, a file path, or `-` for stdin)
+**MCP:** `create_prompt_avatar(name=<name>, prompt=<appearance>, aspectRatio=<optional>, avatarId=<base look, Mode 2>, avatarGroupId=<optional>, referenceImages=<optional, max 3>)`
+**CLI:** `heygen avatar create -d '{"type":"prompt","name":"...","prompt":"...","aspect_ratio":"16:9","avatar_id":"<base look, Mode 2>","avatar_group_id":"..."}'` (accepts inline JSON, a file path, or `-` for stdin)
 
-Prompt limit is 1000 characters. Be descriptive — include style, features, expression, lighting. The API spec says 200 but the actual enforced limit is 1000.
+Prompt limit is 1000 characters. Be descriptive — include style, features, expression, lighting. Explicit camera direction is obeyed.
 
 **Type B — From reference image:**
 
@@ -271,24 +271,18 @@ File options for Type B:
 
 **Response:** Returns `.data.avatar_item.id` (look ID) and `.data.avatar_item.group_id` (character identity).
 
-Map identity fields to HeyGen enums for the prompt:
-- **age**: Young Adult | Early Middle Age | Late Middle Age | Senior | Unspecified
-- **gender**: Man | Woman | Unspecified
-- **ethnicity**: White | Black | Asian American | East Asian | South East Asian | South Asian | Middle Eastern | Pacific | Hispanic | Unspecified
-- **style**: Realistic | Pixar | Cinematic | Vintage | Noir | Cyberpunk | Unspecified
-- **orientation**: square | horizontal | vertical
-- **pose**: half_body | close_up | full_body
+There are no age/gender/ethnicity/style/pose enum fields. Write the identity (age, expression, wardrobe, setting, light, art style, framing) into `prompt`, and set `aspect_ratio` to the shape the videos will use: `16:9`, `9:16`, `1:1`, `4:5`, `5:4`, or `auto` (default; follows a reference image). Up to 3 `reference_images` add wardrobe, style or setting guidance.
 
 Show the prompt to the user before creating:
 > **Appearance:** "[prompt]"
-> **Settings:** Young Adult | Woman | East Asian | Realistic
+> **Settings:** 16:9 | reference images: none
 > Look good? (yes / adjust / completely different)
 
 ⛔ **STOP. Wait for the user to approve or adjust. Do NOT call the avatar creation API until the user confirms.**
 
 ### Phase 3 — Voice
 
-Two paths: **Design** (describe what you want, get matched voices) or **Browse** (filter the catalog manually).
+Two paths: **Design** (describe what you want, get matched voices) or **Browse** (filter the catalog manually). For a real person (Phase 0 target = user), also offer to **clone their own voice** with HeyGen Voice from a ~1-minute recording: MCP `clone_voice`, CLI `heygen voice clone create` → [references/heygen-models.md](references/heygen-models.md).
 
 Ask whether they want voice design (describe what they want) or catalog browsing. Communicate in `user_language`.
 
@@ -403,10 +397,12 @@ limit — multi-agent shared workspaces are out of scope for v1.
 
 ### Phase 6 — Test (Optional)
 
-If the user wants to see their avatar in action:
+If the user wants to see their avatar in action, render a short greeting directly on Avatar 6 (check the look's `supported_api_engines` first):
 
-**MCP:** `create_video_agent(avatar_id=<avatar_id>, voice_id=<voice_id>, prompt=<greeting>)`
-**CLI:** `heygen video-agent create --avatar-id <id> --voice-id <id> --prompt "..." --wait`
+**MCP:** `create_video_from_avatar(avatarId=<look_id>, script=<greeting>, voiceId=<voice_id>)` (defaults to Avatar 6 Turbo)
+**CLI:** `heygen video create -d '{"type":"avatar","avatar_id":"<look_id>","script":"...","voice_id":"<voice_id>","engine":{"type":"heygen-avatar-6-turbo"}}' --wait`
+
+For a produced intro with scenes instead, use `create_video_agent` / `heygen video-agent create`. Engines, motion, resolution and the Fast tier → [references/heygen-models.md](references/heygen-models.md).
 
 Generate a natural greeting in the video language (from `user_language`). Examples: English "Hi, I'm [name]. Nice to meet you!", Japanese "[name]です。はじめまして！", Spanish "Hola, soy [name]. ¡Mucho gusto!", Korean "안녕하세요, [name]입니다. 만나서 반갑습니다!"
 

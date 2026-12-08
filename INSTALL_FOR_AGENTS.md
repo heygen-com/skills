@@ -78,9 +78,11 @@ But before you do, warn them:
 it from [app.heygen.com/api](https://app.heygen.com/api) (Settings → API → New
 Key). Tell them: *the key is shown once, copy it before closing the modal.*
 
-The HeyGen API is currently pay-as-you-go in credits — no free tier. Avatar V
-costs roughly 6 credits per minute of generated video. Make sure the user has
-credits or is on a paid plan before proceeding. Pricing changes; if the user
+The HeyGen API is currently pay-as-you-go in credits — no free tier. Avatar
+videos render on Avatar 6, HeyGen's newest avatar engine, and cost depends on
+the engine (`heygen-avatar-6` or `heygen-avatar-6-turbo`), resolution, length
+and service tier. Make sure the user has credits or is on a paid plan before
+proceeding. Pricing changes; if the user
 asks for current rates, point them at
 [help.heygen.com/api-pricing](https://help.heygen.com/en/articles/10060327-heygen-api-pricing-explained).
 
@@ -196,7 +198,7 @@ The skill will:
 1. Read `SOUL.md` and `IDENTITY.md` from the workspace root.
 2. Ask one or two clarifying questions about design direction (not a
    batch form — walk the phases in order, one or two questions at a time).
-3. Generate the avatar via the Avatar V pipeline (prompt-based by default;
+3. Generate the avatar for HeyGen Avatar 6 (prompt-based by default;
    photo opt-in only for real-person digital twins).
 4. Save `AVATAR-<AGENT-NAME>.md` at the workspace root for future reuse.
 5. Maintain the `AVATAR-AGENT.md` symlink (or `AVATAR-USER.md` for
