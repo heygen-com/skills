@@ -34,7 +34,7 @@ identities.
 
 ### Photo avatar (from user's photo)
 
-**MCP:** `create_photo_avatar(name=<name>, file=<file_object>, avatar_group_id=<optional>)`
+**MCP:** `create_photo_avatar(name=<name>, file=<file_object>, avatarGroupId=<optional>)`
 
 **CLI:**
 ```bash
@@ -87,7 +87,7 @@ outside the given group, returns `400`.
 
 ### Video avatar / digital twin (from a short recording)
 
-**MCP:** `create_digital_twin(name=<name>, file=<file_object>, avatar_group_id=<optional>)`
+**MCP:** `create_digital_twin(name=<name>, file=<file_object>, avatarGroupId=<optional>)`
 
 **CLI:**
 ```bash
@@ -99,20 +99,25 @@ heygen avatar create -d '{
 }'
 ```
 
+A digital twin must be consented to by its subject before it can generate
+video. See Readiness and Consent below.
+
 ---
 
 ## File Input Formats
 
-`file` accepts three forms:
+`file` accepts three forms on the CLI/API. MCP tools take only the first
+two (`url` or `asset_id`):
 
 ```jsonc
 // Public URL (no auth, no paywall)
 { "type": "url", "url": "https://example.com/headshot.jpg" }
 
-// Pre-uploaded asset (from `heygen asset create --file <path>`)
+// Pre-uploaded asset (CLI `heygen asset create --file <path>`; MCP
+// `create_asset_upload` → PUT → `complete_asset_upload`)
 { "type": "asset_id", "asset_id": "<id>" }
 
-// Inline base64
+// Inline base64 (CLI/API only)
 { "type": "base64", "data": "<base64>", "media_type": "image/png" }
 ```
 
@@ -140,7 +145,7 @@ All three types return:
   `create_video_agent` for video generation.
 - `group_id` is the **character identity** — stable across looks. Save
   this in the AVATAR-<NAME>.md file. Always resolve fresh look_ids at
-  video time via `list_avatar_looks(group_id=<id>)` rather than caching
+  video time via `list_avatar_looks(groupId=<id>)` rather than caching
   a specific look_id.
 
 ---
@@ -155,18 +160,39 @@ texture words ("natural matte skin, visible pores, no retouching") pull
 toward realism. Details you leave out get invented, including text on badges
 and props, so check the generated image before writing a script around it.
 
-Set the shape with `aspect_ratio`, not an orientation enum.
+Set the shape with `aspect_ratio`, not an orientation enum. Run
+`heygen avatar create --request-schema` for the full request shape.
+
+---
+
+## Readiness and Consent
+
+Creation is asynchronous. Each look and group carries a `status`:
+`processing` | `pending_consent` | `failed` | `completed`, plus
+`error: {code, message}` when it failed. Poll the look
+(`get_avatar_look(lookId)` / `heygen avatar looks get <look-id>`) and the
+group (`get_avatar_group(groupId)` / `heygen avatar get <group-id>`) until
+`completed`, or stop on `failed` and report `error.message`.
+
+A private avatar cannot generate video until its subject consents. When
+the group is `pending_consent` (a digital twin of a real person), call
+`create_avatar_consent(groupId, rerouteUrl=<optional>)` or
+`heygen avatar consent create <group-id> [--reroute-url <url>]`. The
+response's `.data.url` is a consent page: send it to the subject, who
+opens it in a browser and approves there. The link expires after 24 hours
+and accepts one submission; an expired link cannot be revived, so create a
+new one. `rerouteUrl` / `--reroute-url` is where the subject is sent
+afterwards (default: HeyGen's consent completion page). Then poll the
+group until `completed`.
 
 ---
 
 ## Rendering the New Look
 
-Poll `get_avatar_look(look_id=<id>)` / `heygen avatar looks get <look_id>`
-until `status` leaves `processing`. A completed look returns
-`preview_image_url` and `supported_api_engines`. Render with Avatar 6
-(`heygen-avatar-6` or `heygen-avatar-6-turbo`) when that list includes it;
-a request for an unlisted engine is refused (with `404` when the workspace
-doesn't have Avatar 6 access yet). See
+A completed look returns `preview_image_url` and `supported_api_engines`.
+Render with Avatar 6 (`heygen-avatar-6` or `heygen-avatar-6-turbo`) when
+that list includes it; a request for an unlisted engine is refused (with
+`404` when the workspace doesn't have Avatar 6 access yet). See
 [`references/heygen-models.md`](heygen-models.md) for engines, motion
 controls, resolution, and the Fast tier.
 
@@ -180,44 +206,62 @@ look with `create_photo_avatar` in the same `avatar_group_id`.
 
 After the avatar look is created, pair it with a voice. Two paths:
 
-### Path A — Voice Design (preferred)
+### Path A — Pick from the library (default)
 
-Find matching voices via semantic search using the Voice section from
-the AVATAR file. This searches HeyGen's full voice library. No new
-voices are generated and no quota is consumed.
+Search HeyGen's public voice library using the Voice section from the
+AVATAR file. Nothing is created and no voice limit is used.
 
-**Language matching:** The voice design prompt should specify the target
-language from `user_language`. Example for Japanese: `"A calm, warm
-female voice. Professional but approachable. Japanese speaker."` This
-ensures semantic search returns voices in the correct language.
+**Language matching:** set `language` to the ISO 639-1 code from
+`user_language` (e.g. `ja`); it matches voices whose native language it
+is. Put tone and energy words in `query`, e.g. `"calm warm narrator"`.
 
-### Path B — Voice Browse (fallback)
-
-For manual catalog browsing:
-
-**MCP:** `list_voices(type=private)` then `list_voices(type=public, language=<lang>, gender=<gender>)`
+**MCP:** `list_voices(type="public", language=<code>, gender=<male|female>, query=<text>)` (also `age`, `tags`, `locale`, `limit`, `token`); `list_voices(type="private")` for the workspace's own voices
 
 **CLI:**
 ```bash
-heygen voice list --type private --limit 20
-heygen voice list --type public --engine starfish --language en --gender female --limit 20
+heygen model audio voices list --type private --limit 20
+heygen model audio voices list --type public --language en --gender female --query "calm warm narrator" --limit 20
 ```
 
-**ALWAYS show a playable voice preview.** Each voice response includes
-`preview_audio_url` — share it before committing.
+`--age` takes `young`, `middle_aged` or `old`. A public page returns at
+most 50 voices; page with `--token <next_token>`.
 
-**Handling missing/broken previews:** Some voices return bare `s3://`
-paths or `null`. When this happens: note "(no preview available)" and
-offer to generate a short TTS sample via `create_speech` (MCP) or
-`heygen voice speech create --text "<sample>" --voice-id <id>
---input-type text --language en --locale en-US` (CLI).
+### Path B — Design a new voice (explicit opt-in)
+
+Only when the user asks for a custom voice or nothing in the library fits.
+This **creates and saves a new voice in the workspace**: design has a daily
+limit, and designed voices count toward the workspace's voice limit
+(`resource_limit_reached` at the limit). Tell the user before doing it.
+
+**MCP:** `design_voice(description=<20–500 chars>, language=<code>, name=<display name>)`
+
+**CLI:**
+```bash
+heygen model audio voices create -d '{"mode":"design","description":"A calm, warm female voice. Professional but approachable.","language":"ja","name":"Calm Narrator"}'
+```
+
+It returns a `voice_id` that starts `PENDING`. Poll `get_voice(voiceId)` /
+`heygen model audio voices get <voice-id>` until `status` is `ACTIVE`
+(ready, with `preview_audio_url`) or `FAILED` (see `failure_reason`).
+
+**ALWAYS show a playable voice preview.** Voices include
+`preview_audio_url` — share it before committing. The URL can expire;
+re-read the voice rather than storing it.
+
+**Handling missing previews:** `preview_audio_url` is `null` until a voice
+is `ACTIVE`, and can be absent when no clip exists. When an `ACTIVE` voice
+has none: note "(no preview available)" and offer to generate a short TTS
+sample via `create_speech(voiceId=<id>, text=<sample>)` (MCP) or
+`heygen model audio tts create --text "<sample>" --voice-id <id>
+--language en` (CLI; `--language` is an ISO 639-1 code, regional tags such
+as `en-US` are rejected).
 
 ### Path C — Clone the user's own voice (real-person avatars)
 
 For a digital twin of the user, HeyGen Voice can clone their voice from one
 recording of about a minute: MCP `clone_voice(name=<name>, audio=[{"type":
-"asset_id", "asset_id": "<id>"}])`, then `get_voice` until `ACTIVE`; CLI
-`heygen voice clone create --voice-name <name> -d '{"audio": {"type":
-"asset_id", "asset_id": "<id>"}}'`. Only clone a voice the user
-owns or has permission to use. Details →
-[`references/heygen-models.md`](heygen-models.md).
+"asset_id", "asset_id": "<id>"}])`; CLI `heygen model audio voices create -d
+'{"mode": "instant", "name": "<name>", "audio": [{"type": "asset_id",
+"asset_id": "<id>"}]}'`. Then poll `get_voice` / `heygen model audio voices
+get <voice-id>` until `ACTIVE`. Only clone a voice the user owns or has
+permission to use. Details → [`references/heygen-models.md`](heygen-models.md).

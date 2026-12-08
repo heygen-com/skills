@@ -12,7 +12,7 @@ For a SINGLE language, prefer `--wait`:
 
 ```bash
 heygen video-translate create -d '...' \
-  --output-languages "Spanish (Spain)" \
+  --output-languages "Spanish" \
   --mode precision \
   --enable-speech-enhancement \
   --enable-dynamic-duration \
@@ -30,10 +30,16 @@ For BATCH translations (multiple languages), you can't `--wait` on all of them
 together. Strategy: submit without `--wait`, capture the array of
 `video_translation_id`s, then run one backgrounded poll per ID.
 
+Repeat `--output-languages` once per language (space-separated values after a
+single flag are a usage error). The flag splits on commas, so a name such as
+"Chinese (Mandarin, Simplified)" must go in the `-d` JSON's `output_languages`
+array instead.
+
 ```bash
 # Submit
 heygen video-translate create -d '...' \
-  --output-languages "Spanish (Spain)" "Japanese (Japan)" "German (Germany)" \
+  --output-languages "Spanish (Spain)" --output-languages "Japanese (Japan)" \
+  --output-languages "German (Germany)" \
   --mode precision --enable-speech-enhancement \
   --enable-dynamic-duration --keep-the-same-format \
   > /tmp/translation-batch.json
@@ -47,7 +53,7 @@ user only approves once per language:
 
 ```bash
 ID="<video-translation-id>"
-LANG="Spanish (Spain)"
+LANG="Spanish"
 while true; do
   resp=$(heygen video-translate get "$ID" 2>/dev/null)
   status=$(echo "$resp" | jq -r '.data.status')
@@ -77,9 +83,11 @@ Polling cadence: 30 s for the first 3 minutes, then 60 s. Hard timeout: 60 min.
 
 ### MCP mode polling
 
-If `mcp__heygen__get_video_translation` is exposed in your toolset, use it. If
-not, fall through to CLI for the polling step specifically — that's the one
-acceptable place to mix MCP for submission and CLI for status checks.
+Use `mcp__heygen__get_video_translation` (`videoTranslationId`), or
+`bulk_video_translation_statuses` (`videoTranslationIds`) for several at once.
+If neither is in your toolset, fall through to CLI for the polling step
+specifically — that's the one acceptable place to mix MCP for submission and
+CLI for status checks.
 
 ### Webhook callbacks (skip polling)
 
@@ -91,7 +99,7 @@ path for production pipelines.
 heygen video-translate create -d '...' \
   --callback-url "https://example.com/heygen-webhooks" \
   --callback-id "session-12345" \
-  --output-languages "Spanish (Spain)" \
+  --output-languages "Spanish" \
   --mode precision
 ```
 
@@ -106,7 +114,7 @@ heygen video-translate create -d '...' \
 
 1. Confirm the env var: `echo "${HEYGEN_API_KEY:0:8}…" `
 2. Test with a known-good call: `heygen user me get`
-3. If that fails, regenerate the key at <https://app.heygen.com/api>
+3. If that fails, regenerate the key at <https://app.heygen.com/settings?nav=API>
 
 **`heygen auth login` worked but a call says `unauthorized`:**
 Token cached but rotated server-side. Run `heygen auth logout && heygen auth login`.
@@ -129,15 +137,17 @@ file. For local files, route through `heygen asset create --file`.
 The asset_id was for a different account, was deleted, or doesn't exist.
 Re-upload via `heygen asset create --file <path>`.
 
-**File >50 MB:**
+**File over the upload limit:**
 `heygen asset create` caps at 50 MB (32 MB for an image). Options:
 
-0. Direct upload takes video up to 200 MB: `heygen asset direct-uploads create`,
-   PUT the bytes to `upload_url`, then `heygen asset complete create <asset_id>`.
-   See [asset-routing.md](asset-routing.md).
-1. Re-encode the source at lower bitrate (often a 50 MB file is over-encoded).
-2. Host the file at a public URL (S3, Bucket, etc.) and pass as `{type:"url"}`.
-3. Use a presigned URL if it's behind auth — make sure the URL is reachable
+1. Upload straight to storage with `heygen asset direct-uploads create`
+   (`--filename`, `--content-type`, `--size-bytes`; video up to 200 MB): PUT
+   the bytes to the returned `upload_url`, then
+   `heygen asset complete create <asset-id>`. See
+   [asset-routing.md](asset-routing.md).
+2. Re-encode the source at lower bitrate (large files are often over-encoded).
+3. Host the file at a public URL (S3, Bucket, etc.) and pass as `{type:"url"}`.
+4. Use a presigned URL if it's behind auth — make sure the URL is reachable
    without additional headers.
 
 ### Language errors
@@ -146,24 +156,28 @@ Re-upload via `heygen asset create --file <path>`.
 The string didn't match the canonical list exactly. Re-run:
 
 ```bash
-heygen video-translate languages list | jq -r '.data.languages[]' > /tmp/heygen-langs.txt
+heygen video-translate languages list | jq -r '.data.available_on_current_plan[]' > /tmp/heygen-langs.txt
 grep -i "<user-said>" /tmp/heygen-langs.txt
 ```
 
-Present the closest matches. Common mismatches:
+`available_on_current_plan` holds the names this user's plan can use (fall back
+to `.data.languages[]` if it is null). Names with a region in brackets are
+premium dialect voices; a plan without them can't use them. Prefer the plain
+name unless the user asked for a regional dialect. Present the closest matches.
+Common mappings:
 
-| User said | Canonical |
+| User said | Name |
 |-----------|-----------|
-| "Spanish" | "Spanish (Spain)" |
+| "Spanish" | "Spanish" |
 | "Mexican Spanish" | "Spanish (Mexico)" |
-| "Chinese" / "Mandarin" | "Chinese (Mandarin, Simplified)" |
-| "Cantonese" | "Chinese (Cantonese, Traditional)" |
-| "Portuguese" | "Portuguese (Portugal)" or "Portuguese (Brazil)" — ASK |
-| "Arabic" | "Arabic" or one of 19 region variants — ASK |
-| "Japanese" | "Japanese (Japan)" or just "Japanese" |
-| "French" | "French (France)" |
-| "German" | "German (Germany)" |
-| "English" | "English (United States)" or just "English" |
+| "Chinese" / "Mandarin" | "Chinese (Mandarin, Simplified)" (pass in `-d` JSON — it contains a comma) |
+| "Cantonese" | "Chinese (Cantonese, Traditional)" (pass in `-d` JSON) |
+| "Portuguese" | "Portuguese", or "Portuguese (Portugal)" / "Portuguese (Brazil)" — ASK |
+| "Arabic" | "Arabic" or one of its region variants — ASK |
+| "Japanese" | "Japanese" |
+| "French" | "French" |
+| "German" | "German" |
+| "English" | "English" |
 
 ### Submission errors
 
@@ -197,11 +211,12 @@ long source videos or batched languages. Beyond 60 min, treat as stuck:
 2. Surface to the user: *"This translation has been running for over an hour.
    Backend may be stuck. Want me to delete the job and re-submit, or wait
    another 30 minutes?"*
-3. If they re-submit, `heygen video-translate delete <id>` first.
+3. If they re-submit, `heygen video-translate delete <id> --force` first
+   (without `--force`, a non-interactive shell fails with `confirmation_required`).
 
 ### SRT upload (proofreads workflow)
 
-**Preferred: upload the edited SRT as an asset.** `heygen asset create` accepts `srt` (supported types: `png, jpeg, mp4, webm, mp3, wav, pdf, srt`). Upload the file, capture `.data.asset_id`, and pass it to `srt update`:
+**Preferred: upload the edited SRT as an asset.** `heygen asset create` accepts `srt` (supported types: `png, jpeg, mp4, webm, mp3, wav, m4a, pdf, srt`). Upload the file, capture `.data.asset_id`, and pass it to `srt update`:
 
 ```bash
 ASSET_ID=$(heygen asset create --file /path/to/proofread-edited.srt | jq -r '.data.asset_id')

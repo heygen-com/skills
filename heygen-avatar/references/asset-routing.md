@@ -52,12 +52,12 @@ When the user provides files, URLs, or references, route each asset to the right
 ### Path B (Attach)
 Upload to HeyGen:
 
-**MCP:** upload via the asset tool (depends on environment).
+**MCP:** `create_asset_upload(filename, contentType, sizeBytes)`, PUT the bytes to the returned upload URL, then `complete_asset_upload(assetId)`; for a file attached in chat, `import_asset_from_chat`.
 **CLI:** `heygen asset create --file /path/to/file.png`
 
-Max 50 MB per file (32 MB for an image). Returns JSON with the new `asset_id`.
+Max 50 MB per file, or 32 MB for an image. Returns JSON with the new `asset_id` (`.data.asset_id`).
 
-Or pass inline in `files[]`:
+Or pass inline in `files[]` (MCP takes only `url` or `asset_id`; `base64` is CLI/API only):
 ```json
 {"type": "url", "url": "https://example.com/image.png"}
 {"type": "asset_id", "asset_id": "<from upload>"}

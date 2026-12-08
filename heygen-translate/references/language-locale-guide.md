@@ -1,8 +1,13 @@
 # Language & Locale Guide
 
-The full canonical list comes from `heygen video-translate languages list`. Run
-it at session start when the user requests anything non-trivial — the list
-evolves and the skill should never hardcode it.
+The full canonical list comes from `heygen video-translate languages list`
+(MCP: `list_video_translation_languages`). Run it at session start when the user
+requests anything non-trivial — the list evolves and the skill should never
+hardcode it. Match against `available_on_current_plan`, the names the user's
+plan can use (fall back to `languages` if it is null). Names with a region in
+brackets ("Spanish (Mexico)") are premium dialect voices that only some plans
+include; prefer the plain name ("Spanish") unless the user asks for a regional
+dialect or accent.
 
 This reference is for **judgement calls** that the API doesn't make for you:
 which regional variant to pick, where formality registers matter, where
@@ -13,19 +18,21 @@ dubbed output.
 
 ## Defaults for ambiguous user input
 
-When the user says one of these, use the default unless they specify a region:
+When the user says one of these, use the default unless they specify a region.
+When they do, use the regional name if it is in `available_on_current_plan`;
+if it isn't, tell them the plain name is what their plan includes.
 
 | User said | Default | When to ASK instead |
 |-----------|---------|---------------------|
-| "Spanish" | Spanish (Spain) | If the user mentions LATAM audience, Mexico, Argentina, etc. |
+| "Spanish" | Spanish | If the user mentions LATAM audience, Mexico, Argentina, Spain, etc. |
 | "Portuguese" | ASK — split is critical | Always ask Portugal vs Brazil. They are not interchangeable for audiences. |
-| "Chinese" / "Mandarin" | Chinese (Mandarin, Simplified) | If the user mentions Taiwan → Traditional. If Hong Kong → Cantonese. |
-| "French" | French (France) | If the user mentions Quebec / Canadian audience. |
-| "English" | English (United States) | If the user mentions UK, AU, IN audience. |
-| "German" | German (Germany) | Rarely — Austria/Switzerland have meaningful differences but most German content uses Germany standard. |
+| "Chinese" / "Mandarin" | Chinese (Mandarin, Simplified) | If the user mentions Taiwan → Traditional. If Hong Kong → Cantonese. Names with a comma go in the `-d` JSON, not `--output-languages`. |
+| "French" | French | If the user mentions France, Quebec / Canadian audience. |
+| "English" | English | If the user mentions US, UK, AU, IN audience. |
+| "German" | German | Rarely — Austria/Switzerland have meaningful differences but most German content uses Germany standard. |
 | "Arabic" | Arabic (the pan-region option) | If the user names a country, use the country variant. |
-| "Japanese" | Japanese (Japan) | Single canonical option. |
-| "Korean" | Korean (Korea) | Single canonical option. |
+| "Japanese" | Japanese | Single canonical option. |
+| "Korean" | Korean | Single canonical option. |
 
 ---
 
@@ -109,7 +116,9 @@ the wrong variant for an audience can sound foreign or off-putting.
 | Spanish (United States) | US Hispanic / US-centric Spanish content | Less common but real — anglicisms preserved. |
 
 When the user just says "Spanish": ask once about audience. *"Latin America or
-Spain? If Latin America: Mexico, broader LATAM, or somewhere specific?"*
+Spain? If Latin America: Mexico, broader LATAM, or somewhere specific?"* These
+regional names are premium dialect voices; use one only if it is in
+`available_on_current_plan`, otherwise plain "Spanish".
 
 ---
 
