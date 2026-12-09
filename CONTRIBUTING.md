@@ -2,7 +2,7 @@
 
 ## Git Workflow
 
-All changes go through pull requests. No direct pushes to `main`.
+All changes go through pull requests. No direct pushes to `master`.
 
 ### For every change:
 
@@ -41,13 +41,6 @@ gh pr create --title "Short summary" --body "$(cat <<'EOF'
 - [ ] Full generation tested (video_id if applicable)
 - [ ] SKILL.md reads clean end-to-end
 - [ ] No spec-sheet language leaked into user-facing output
-## References layout
-
-`heygen-avatar/`, `heygen-video/`, and `heygen-translate/` are *independent, self-contained skills*. Each owns its own `references/` directory and (for heygen-video) `scripts/` directory. There is no root `SKILL.md` and no root `references/`.
-
-- Edit references inside the skill that owns them (`heygen-avatar/references/X.md`, `heygen-video/references/X.md`, or `heygen-translate/references/X.md`).
-- If two skills happen to share a doc (e.g. both have `troubleshooting.md` and `asset-routing.md`), edit the relevant copy. Drift between skills is acceptable — each skill is internally consistent.
-- CI (`.github/workflows/validate-skills.yml`) verifies each installed bundle is self-contained: every relative reference resolves, and every bundled file is linked from `SKILL.md`.
 
 ## Breaking changes
 
@@ -55,6 +48,14 @@ gh pr create --title "Short summary" --body "$(cat <<'EOF'
 EOF
 )"
 ```
+
+### References layout
+
+`heygen-avatar/`, `heygen-video/`, and `heygen-translate/` are *independent, self-contained skills*. Each owns its own `references/` directory and (for heygen-video) `scripts/` directory. There is no root `SKILL.md` and no root `references/`.
+
+- Edit references inside the skill that owns them (`heygen-avatar/references/X.md`, `heygen-video/references/X.md`, or `heygen-translate/references/X.md`).
+- If two skills happen to share a doc (e.g. both have `troubleshooting.md` and `asset-routing.md`), edit the relevant copy. Drift between skills is acceptable — each skill is internally consistent.
+- CI (`.github/workflows/validate-skills.yml`) verifies each installed bundle is self-contained: every relative reference resolves, and every bundled file is linked from `SKILL.md`.
 
 ### Branch naming
 
@@ -73,7 +74,7 @@ Before merging, confirm:
 1. **One pipeline** — dry-run and full generation share identical logic through prompt construction. No forked code paths.
 2. **Creative, not clinical** — user-facing output reads like a pitch, not a form submission. No timestamps, no Settings blocks, no padding math.
 3. **SKILL.md is the source of truth** — if behavior changed, SKILL.md reflects it. An agent reading only SKILL.md can execute the full skill correctly.
-4. **Evals updated** — if the change affects prompt quality or output format, add or update scenarios in `evals/`.
+4. **Evals run** — if the change affects prompt quality or output format, run the scenario suite (see below) and summarize the results in the PR.
 5. **Commit messages explain why** — not just "updated SKILL.md".
 
 ### After merge
@@ -85,13 +86,12 @@ git branch -d <branch-name>
 
 **NEVER reuse a merged or closed branch.** New work = new branch off master. Don't push additional commits to a branch whose PR was already merged or closed.
 
-### Eve's workflow (for autonomous changes)
+### Changes made by an agent
 
-When Eve updates the skill without Ken online:
-1. Create branch, commit, push, open PR
-2. Post PR link to Ken on Telegram
-3. Wait for review before merging
-4. Never push directly to master
+An agent that edits the skills follows the same flow as a person:
+1. Create a branch, commit, push, open a PR
+2. Wait for a maintainer's review before merging
+3. Never push directly to master
 
 ---
 
@@ -112,7 +112,7 @@ This skill was built through 20 rounds of automated evaluation, producing 80+ vi
 │     Logs: video_id, payload, duration, corrections   │
 ├──────────────────────────────────────────────────────┤
 │  3. EVALUATE — Score each scenario 1-10              │
-│     Write results to tracking database (Notion)      │
+│     Record results in a tracking sheet               │
 │     Classify issues: P0 (broken) → P3 (cosmetic)    │
 ├──────────────────────────────────────────────────────┤
 │  4. FIX — Address P0/P1 findings in SKILL.md         │
@@ -146,9 +146,9 @@ This skill was built through 20 rounds of automated evaluation, producing 80+ vi
 
 ### Running Your Own Evals
 
-The `evals/` directory (gitignored, not shipped) contains our scenario files and runner prompt. To run your own:
+This repo does not ship eval scenarios. To run your own:
 
-1. Create `evals/round-N-scenarios.md` with 10 scenarios
+1. Create `evals/round-N-scenarios.md` with 10 scenarios (git ignores `evals/`, so they stay local)
 2. Each scenario needs: user prompt, avatar config, target duration, orientation, what to watch for
 3. Have a fresh agent (no prior context) read SKILL.md and execute all 10
 4. Score results, classify issues, fix SKILL.md, open PR

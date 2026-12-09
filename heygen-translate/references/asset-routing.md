@@ -13,8 +13,7 @@ need to think about it.
 { "type": "asset_id", "asset_id": "<heygen-asset-id>" }
 ```
 
-(Some variants also accept `{type:"base64", media_type, data}` but URL and
-asset_id are the supported paths for video translation.)
+These are the only two shapes video translation accepts.
 
 ## Decision Flow
 
@@ -82,7 +81,8 @@ Capture `.data.asset_id` and pass as:
 { "type": "asset_id", "asset_id": "<id>" }
 ```
 
-**Size limit: 50 MB** (32 MB for an image) for `heygen asset create`. Larger
+**Size limit: 50 MB** (32 MB for an image) for `heygen asset create`.
+Supported types: `png, jpeg, mp4, webm, mp3, wav, m4a, pdf, srt`. Larger
 files fail with `400`.
 Video up to **200 MB** goes through direct upload instead: three calls, and
 the bytes go straight to S3.
@@ -96,6 +96,8 @@ heygen asset direct-uploads create \
 heygen asset complete create <asset_id>
 ```
 
+Add `--multipart` for an upload in parts (honoured for files over 16 MiB). In
+MCP mode the same flow is `create_asset_upload` → PUT → `complete_asset_upload`.
 The returned `asset_id` works like any other. Over 200 MB, options:
 
 ### Option A — Re-encode
@@ -190,7 +192,7 @@ specialized:
 
 ## Don't do this
 
-- **Don't paste raw `curl https://api.heygen.com/v3/assets ...` calls.** Use `heygen asset create` (CLI) or `upload_asset` (MCP).
+- **Don't paste raw `curl https://api.heygen.com/v3/assets ...` calls.** Use `heygen asset create` (CLI) or `create_asset_upload` → PUT → `complete_asset_upload` (MCP). The one raw PUT allowed is the upload of the file bytes to the `upload_url` a direct upload returns.
 - **Don't use `upload.heygen.com` directly.** That's an internal upload host for raw-bytes pipelines elsewhere; for the `/v3/assets` flow, the CLI/MCP handle the upload. The skill never speaks raw HTTP.
 - **Don't try to fetch authed URLs server-side.** If the user gives you an authed URL, ask for a public URL or have them download locally — don't try to bypass auth from the skill.
 - **Don't recommend the user hard-code asset_ids.** `asset_id`s are per-account. If they're sharing the workflow, sharing IDs creates confusion. Re-upload per session.

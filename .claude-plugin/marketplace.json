@@ -4,29 +4,15 @@
     "name": "HeyGen",
     "url": "https://heygen.com"
   },
+  "metadata": {
+    "description": "HeyGen skills for Claude Code: avatar creation, avatar video generation, and video translation."
+  },
   "plugins": [
     {
       "name": "heygen",
       "source": "./",
-      "description": "HeyGen skills for avatar creation, identity-first video generation, personalized video messages, and video translation / dubbing. Invoke as /heygen:avatar, /heygen:video, or /heygen:translate.",
-      "version": "1.3.2",
-      "skills": [
-        {
-          "name": "avatar",
-          "path": "heygen-avatar",
-          "invoke": "/heygen:avatar"
-        },
-        {
-          "name": "video",
-          "path": "heygen-video",
-          "invoke": "/heygen:video"
-        },
-        {
-          "name": "translate",
-          "path": "heygen-translate",
-          "invoke": "/heygen:translate"
-        }
-      ]
+      "description": "HeyGen skills for avatar creation, identity-first video generation, personalized video messages, and video translation / dubbing. Invoke as /heygen:heygen-avatar, /heygen:heygen-video, or /heygen:heygen-translate.",
+      "version": "3.2.0"
     }
   ]
 }

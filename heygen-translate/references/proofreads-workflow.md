@@ -54,7 +54,7 @@ proofread session  ----->  edited SRT      replace SRT         video_translation
 - `mode`: `"speed"` or `"precision"` — `precision` is recommended; final render quality follows from this
 - `speaker_num`: integer, sets diarization expectation
 - `enable_speech_enhancement`, `disable_music_track`, `enable_video_stretching`, `keep_the_same_format`: booleans matching the same flags on `create`
-- `brand_glossary_id`: optional brand glossary (`--brand-glossary-id`; `brand_voice_id` is the deprecated alias)
+- `brand_glossary_id` (`--brand-glossary-id`): optional brand glossary for do-not-translate and forced translations (`brand_voice_id` is its deprecated legacy name)
 - `folder_id`: optional project folder
 - `srt`: OPTIONAL initial SRT to seed the proofread session — `{type:"url",url:"..."}` (asset_id route is also accepted by the schema but only specific media types upload via `heygen asset create` — see Caveats below)
 
@@ -126,8 +126,8 @@ proofread session  ----->  edited SRT      replace SRT         video_translation
 ```json
 {
   "data": {
-    "original_srt_url": "https://resource2.heygen.ai/video_translate/.../<title>_proofread_original.srt?...",
-    "srt_url":          "https://resource2.heygen.ai/video_translate/.../<title>_proofread.srt?..."
+    "original_srt_url": "https://.../<file>.srt?...",
+    "srt_url":          "https://.../<file>.srt?..."
   }
 }
 ```
@@ -167,7 +167,7 @@ Busco a alguien.
 
 **Upload behavior:**
 
-✅ **`asset_id` route works (preferred).** `heygen asset create` accepts SRT (supported types: `png, jpeg, mp4, webm, mp3, wav, pdf, srt`). Upload the edited SRT, capture `.data.asset_id`, and pass `{type:"asset_id", asset_id:"..."}`:
+✅ **`asset_id` route works (preferred).** `heygen asset create` accepts SRT (supported types: `png, jpeg, mp4, webm, mp3, wav, m4a, pdf, srt`). Upload the edited SRT, capture `.data.asset_id`, and pass `{type:"asset_id", asset_id:"..."}`:
 
 ```bash
 ASSET_ID=$(heygen asset create --file /tmp/proofread.srt | jq -r '.data.asset_id')
@@ -196,9 +196,10 @@ The URL must return `Content-Type` of `application/x-subrip` or `text/plain` and
 **Inputs:**
 
 - `proofread-id` as positional argument
-- `--captions` (default false): burn the corrected captions into the final video
 - `--translate-audio-only` (default false): skip lip-sync, output dubbed audio only
 - `--callback-url`, `--callback-id`: optional webhook for completion
+
+The old `captions` input is deprecated and ignored — captions are always generated (see Sidecar caption delivery below).
 
 **What the engine does:**
 
@@ -223,7 +224,7 @@ The URL must return `Content-Type` of `application/x-subrip` or `text/plain` and
 heygen video-translate get "$VID_ID"
 ```
 
-…which returns the standard translation response shape (`status`, eventual `video_url`, `failure_message`, etc.).
+…which returns the standard translation response shape (`status`, eventual `video_url`, `srt_caption_url`, `vtt_caption_url`, `failure_message`, etc.).
 
 ---
 
@@ -266,13 +267,14 @@ heygen video-translate proofreads srt update <proofread-id> \
   -d "{\"srt\":{\"type\":\"asset_id\",\"asset_id\":\"$ASSET_ID\"}}"
 # → returns the proofread resource (status still completed)
 
-# 6. Kick off the final render with the corrected captions
-heygen video-translate proofreads generate <proofread-id> --captions
+# 6. Kick off the final render with the corrected subtitles
+heygen video-translate proofreads generate <proofread-id>
 # → {"data":{"video_translation_id":"<vid-id>","status":"processing"}}
 
 # 7. Poll the resulting translation to completion
 heygen video-translate get <vid-id>
-# → status: running → completed; data.video_url has the final mp4
+# → status: running → completed; data.video_url has the final mp4,
+#   data.srt_caption_url / data.vtt_caption_url the caption files
 ```
 
 ---
@@ -285,7 +287,7 @@ heygen video-translate get <vid-id>
 - **The user reads the target language natively.** They'll catch things you can't.
 - **Source has named entities** (people, companies, products, places) that auto-translation will likely mangle.
 - **High-formality languages** (ja, ko, th, de) where the source is conversational and the user wants register-matched output.
-- **RTL languages** (ar, he, ur, fa) where caption styling matters — sidecar SRT delivery via proofread is cleaner than burned-in captions.
+- **RTL languages** (ar, he, ur, fa) where caption text and placement matter — proofread lets someone check the right-to-left text before render.
 
 If two or more apply: default proofreads ON. Don't ask — propose: *"For [reason], let's do a quick proofread before final render."*
 
@@ -359,13 +361,13 @@ Idioms, sports references, and pop-culture callouts often translate literally an
 
 ---
 
-## Sidecar SRT delivery
+## Sidecar caption delivery
 
-If the user wants captions as a sidecar (.srt) instead of burned-in:
-
-1. Run the proofread workflow normally.
-2. On `generate`, **omit `--captions`**.
-3. Deliver the dubbed video AND the corrected SRT (which you already have at `/tmp/proofread.srt` from Step 4) to the user.
+Captions always come as sidecar files. Once the translation from `generate` is
+`completed`, `heygen video-translate get <vid-id>` returns `srt_caption_url` and
+`vtt_caption_url` next to `video_url`. Deliver the dubbed video and the caption
+file to the user (the corrected SRT from Step 4, at `/tmp/proofread.srt`, also
+works).
 
 This is the cleanest path for: RTL languages, brand-styled captions (their editor styles), or accessibility workflows where SRT is required.
 
@@ -391,10 +393,10 @@ Cost: HeyGen bills the final render the same as a non-proofread translation. The
 |---------|----------------------------|-------|-----|
 | `failed` immediately on submit | `Failed to download video from url, please check the url is valid or the video is public` | Source URL was 401/403/404, returned HTML, redirected to a login page, or had wrong MIME | HEAD-check the URL with `curl -sI`; ask user for public URL or local file → upload route |
 | `failed` after ~30 s of `processing` | `Your video's audio is missing or corrupted, please try with another video` | Source has no audible speech, audio track is silent / missing, or codec is unparseable | Verify the source has speech; consider re-encoding to MP4 + AAC; for silent / animation-only sources, route to a different workflow (this skill won't help) |
-| `asset create` returns `Content type not supported ...` | (CLI error envelope, not API status) | The uploaded file's sniffed content type isn't a supported type (`png/jpeg/mp4/webm/mp3/wav/pdf/srt`) — e.g. a mislabeled or non-subtitle file | Upload a real `.srt` via `heygen asset create --file <x.srt>` and pass `{type:"asset_id",...}`, or use the URL route |
+| `asset create` returns `Content type not supported ...` | (CLI error envelope, not API status) | The uploaded file's sniffed content type isn't a supported type (`png/jpeg/mp4/webm/mp3/wav/m4a/pdf/srt`) — e.g. a mislabeled or non-subtitle file | Upload a real `.srt` via `heygen asset create --file <x.srt>` and pass `{type:"asset_id",...}`, or use the URL route |
 | Uploaded SRT timing is off | n/a — bad render result | SRT timecodes were edited or shifted | Re-download the SRT from `proofreads srt get` and edit text only, never timecodes; re-upload |
 | `generate` runs but final render uses old text | n/a | `srt update` didn't take or you forgot to call it before `generate` | Re-upload, then re-call `proofreads generate` |
-| Proofread session expired | session not found | Sessions have a TTL (typically 24 h) | Re-create the proofread; don't try to revive an expired one |
+| Proofread session not found | session not found | The session was deleted or is no longer available | Re-create the proofread; don't try to revive it |
 
 For other failure_message strings, see [troubleshooting.md](troubleshooting.md#errors--action-mapping).
 
@@ -402,10 +404,10 @@ For other failure_message strings, see [troubleshooting.md](troubleshooting.md#e
 
 ## Caveats and known quirks (verified)
 
-- **`heygen asset create` accepts SRT files.** Supported types: `png/jpeg/mp4/webm/mp3/wav/pdf/srt`. Upload the edited SRT, capture `.data.asset_id`, and pass `{type:"asset_id",...}` to `srt update` (preferred); the URL route remains a fallback.
+- **`heygen asset create` accepts SRT files.** Supported types: `png/jpeg/mp4/webm/mp3/wav/m4a/pdf/srt`. Upload the edited SRT, capture `.data.asset_id`, and pass `{type:"asset_id",...}` to `srt update` (preferred); the URL route remains a fallback.
 - **`proofreads create` returns `proofread_ids` (plural, one per language) and a `status` at the SESSION level.** The session-level `status` is just the submit ack; per-id status comes from `proofreads get`.
 - **`status` enum is `processing | completed | failed`.** Not `pending` / `running`. (The translation-render endpoint uses `pending | running | completed | failed` — these are different state machines.)
 - **`original_srt_url`** is auto-populated even when no SRT was provided at create time. It's the engine's source-language transcription, not a copy of an SRT you uploaded. Useful for verification, never re-upload as a target-language SRT.
-- **SRT filenames carry the title.** The downloaded SRTs are named `<title>_proofread.srt` and `<title>_proofread_original.srt`. Pick a clean, fileNAME-safe `--title`.
+- **SRT filenames are derived from the title.** Pick a short, descriptive `--title` so the downloaded SRTs are easy to tell apart.
 - **Polling shifts after `generate`.** Up through `srt update`, you poll `heygen video-translate proofreads get`. After `generate` returns a `video_translation_id`, you poll `heygen video-translate get` instead — same translation poll loop as a non-proofread workflow.
-- **Captions on `generate` are independent of captions in the proofread session.** The proofread session always produces an editable SRT (that's its purpose); whether the FINAL video has captions burned in is controlled by `--captions` on `generate`.
+- **The final translation's captions are separate files.** The proofread session always produces an editable SRT (that's its purpose); the FINAL translation also returns `srt_caption_url` / `vtt_caption_url`. The `captions` input on `generate` is deprecated and ignored.

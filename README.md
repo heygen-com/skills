@@ -34,21 +34,36 @@ gh skill install heygen-com/skills heygen-video
 gh skill install heygen-com/skills heygen-translate
 ```
 
-Requires GitHub CLI v2.90+. The CLI writes to the right directory for your agent automatically.
+Requires GitHub CLI v2.90+. Run interactively, `gh skill install` asks which agent to install for. Run by an agent or a script (non-interactive), it installs for GitHub Copilot unless you name the agent with `--agent`, for example:
 
-**Option B: ClawHub:**
+```bash
+gh skill install heygen-com/skills heygen-avatar --agent claude-code --scope user
+```
+
+Other `--agent` values include `codex`, `cursor`, `gemini-cli` and `openclaw` (`gh skill install --help` lists them all).
+
+**Option B: Claude Code plugin** (bundles the HeyGen MCP server):
+
+```
+/plugin marketplace add heygen-com/skills
+/plugin install heygen@heygen
+```
+
+Plugin skills are namespaced under the plugin name: `/heygen:heygen-avatar`, `/heygen:heygen-video`, `/heygen:heygen-translate`.
+
+**Option C: ClawHub:**
 
 ```bash
 clawhub install heygen-skills
 ```
 
-**Option C: OpenClaw plugin** (bundles MCP support):
+**Option D: OpenClaw plugin** (bundles MCP support):
 
 ```bash
 openclaw plugins install clawhub:@heygen/openclaw-plugin-heygen
 ```
 
-**Option D: Git clone** (legacy path):
+**Option E: Git clone** (legacy path):
 
 | Agent | Install path |
 |-------|-------------|
@@ -60,11 +75,11 @@ openclaw plugins install clawhub:@heygen/openclaw-plugin-heygen
 git clone --single-branch --depth 1 https://github.com/heygen-com/skills.git <install-path>/heygen-skills
 ```
 
-After cloning, the three skills are auto-discovered at `heygen-avatar/SKILL.md`, `heygen-video/SKILL.md`, and `heygen-translate/SKILL.md`.
+The three skills live at `heygen-avatar/SKILL.md`, `heygen-video/SKILL.md`, and `heygen-translate/SKILL.md` inside the clone. If your agent doesn't pick them up there, run `./setup` from the clone (Claude Code or OpenClaw): it links each skill directory into the agent's skills directory.
 
 ### Step 2 — Get your HeyGen API key
 
-1. Go to **[app.heygen.com/api](https://app.heygen.com/api)** (Settings → API)
+1. Go to **[app.heygen.com/settings?nav=API](https://app.heygen.com/settings?nav=API)** (Settings → API)
 2. Generate a new API key
 3. Save it somewhere safe — you can't view it again after the modal closes
 
@@ -82,7 +97,7 @@ Then set your API key:
 export HEYGEN_API_KEY=<your-key>
 ```
 
-That's ephemeral (current shell only). To persist across sessions, add `export HEYGEN_API_KEY=<your-key>` to your shell profile (`~/.zshrc`, `~/.bashrc`, or equivalent).
+That's ephemeral (current shell only). To persist across sessions, add `export HEYGEN_API_KEY=<your-key>` to your shell profile (`~/.zshrc`, `~/.bashrc`, or equivalent), or store it with the CLI: `echo "$KEY" | heygen auth login`.
 
 Verify:
 
@@ -147,6 +162,8 @@ Three skills that work standalone or chain together:
 | **heygen-video** | Idea → script → prompt-engineered video with your avatar delivering the message. Also routes to HeyGen's own models: Avatar 6 for direct presenter videos, HeyGen Video for short generated clips, HeyGen Image and HeyGen Voice. | `/heygen-video` |
 | **heygen-translate** | Existing video → translated and dubbed version with voice cloning and lip-sync. 175+ languages. | `/heygen-translate` |
 
+Installed as the Claude Code plugin, the same skills are `/heygen:heygen-avatar`, `/heygen:heygen-video` and `/heygen:heygen-translate`.
+
 **heygen-avatar** creates the identity. **heygen-video** uses it. **heygen-translate** localizes finished videos.
 
 ## How It Works
@@ -168,13 +185,13 @@ The skills support two auth modes with explicit priority:
 |----------|------|---------|---------|----------|
 | 1 | **CLI (API key)** | `HEYGEN_API_KEY` is set | Direct API usage ($, separately billed) | Agents, CI, scripts |
 | 2 | **MCP (OAuth)** | MCP tools visible AND no API key | HeyGen plan credits (no extra billing) | Users on a HeyGen plan |
-| 3 | **CLI (fallback)** | `heygen auth login` session | Direct API usage ($) | Interactive CLI users |
+| 3 | **CLI (fallback)** | Credential stored by `heygen auth login` | API key: API usage ($). OAuth (`--oauth` / `--device`): plan credits | Interactive CLI users |
 
-**Billing tradeoff:** CLI mode bills against your HeyGen API usage (separately metered). MCP mode consumes your existing HeyGen plan credits — no extra API billing. Pick the mode that matches how you want to be charged.
+**Billing tradeoff:** an API key bills against your HeyGen API usage (separately metered). MCP, and the CLI signed in with `heygen auth login --oauth` or `--device`, consume your existing HeyGen plan credits. Pick the mode that matches how you want to be charged.
 
 ### CLI with API key (recommended for agents)
 
-Get a key at **[app.heygen.com/api](https://app.heygen.com/api)**, then:
+Get a key at **[app.heygen.com/settings?nav=API](https://app.heygen.com/settings?nav=API)**, then:
 
 ```bash
 export HEYGEN_API_KEY=your-key-here
@@ -185,14 +202,18 @@ If `HEYGEN_API_KEY` is set, the skills use the CLI directly. No MCP probing. Thi
 The [HeyGen CLI](https://github.com/heygen-com/heygen-cli) pattern is `heygen <noun> <verb>`. Output is JSON on stdout with stable exit codes.
 
 - **Verify**: `heygen auth status`
-- **Alternative login**: `heygen auth login` — interactive browser flow, persists to `~/.heygen/credentials`
+- **Alternative login**: `heygen auth login` stores one credential in `~/.heygen/credentials` (a new login replaces it; `HEYGEN_API_KEY` always takes priority):
+  - In an interactive terminal it shows a picker, defaulted to pasting an API key.
+  - In a non-interactive shell (an agent, CI, piped stdin) it skips the picker and reads an API key from stdin: `echo "$KEY" | heygen auth login`.
+  - `heygen auth login --oauth` signs in through the browser and uses your subscription credits.
+  - `heygen auth login --device` is for an attended remote or headless terminal: open the URL it prints on any browser and enter the code. It is refused in CI.
 
 ### MCP (OAuth, no API key)
 
 If you don't set an API key and HeyGen's remote MCP server is connected to your agent, the skills use MCP via OAuth. Calls run against your existing HeyGen plan credits.
 
 - Endpoint: `https://mcp.heygen.com/mcp/v1/`
-- Tool namespace: `mcp__heygen__*`
+- Tool namespace: `mcp__heygen__*` when you add the server yourself under the name `heygen` (as in `claude mcp add` above). In Claude Code, the server bundled with the `heygen` plugin names its tools `mcp__plugin_heygen_heygen__*`.
 - [MCP docs](https://developers.heygen.com/docs/mcp-remote)
 
 You can have both configured — if `HEYGEN_API_KEY` is set, CLI wins.
@@ -214,7 +235,7 @@ After setup, try these prompts with your agent:
 
 ## Requirements
 
-- A HeyGen account — sign in via MCP (OAuth) or with an [API key](https://app.heygen.com/api) if you use the CLI fallback
+- A HeyGen account — sign in via MCP (OAuth) or, for the CLI, with an [API key](https://app.heygen.com/settings?nav=API) or `heygen auth login --oauth`
 - An AI agent that supports skills (Claude Code, OpenClaw, Codex, Cursor, or similar)
 - No runtime dependencies. No packages. No build step.
 
@@ -222,13 +243,13 @@ After setup, try these prompts with your agent:
 
 One optional shell script:
 
-- **`scripts/update-check.sh`** — compares your local `VERSION` against the latest on GitHub. Read-only, opt-in, no data transmitted.
+- **`heygen-video/scripts/update-check.sh`** — compares your local `VERSION` against the latest on GitHub. Read-only, opt-in, no data transmitted.
 
 Data only leaves your machine through MCP / the `heygen` CLI (video generation) and optionally `raw.githubusercontent.com` (version check).
 
 ## Looking for the v1 skills?
 
-The previous version of this repo had individual skills for TTS, video translation, faceswap, video editing, and more. Those skills are preserved at [heygen-com/skills-legacy](https://github.com/heygen-com/skills-legacy).
+The previous version of this repo had individual skills for TTS, video translation, faceswap, video editing, and more. Those skills are preserved, archived and read-only, at [heygen-com/skills-legacy](https://github.com/heygen-com/skills-legacy). They are no longer maintained.
 
 ## Links
 

@@ -16,10 +16,13 @@ err()  { echo "${RED}✗${RESET} $1"; }
 
 # ─── Locate repo root ────────────────────────────────────────
 SKILL_DIR="$(cd "$(dirname "$0")" && pwd)"
-if [ ! -f "$SKILL_DIR/SKILL.md" ]; then
-  err "Cannot find SKILL.md — run this script from the heygen-skills repo root."
-  exit 1
-fi
+SKILLS=(heygen-avatar heygen-video heygen-translate)
+for skill in "${SKILLS[@]}"; do
+  if [ ! -f "$SKILL_DIR/$skill/SKILL.md" ]; then
+    err "Cannot find $skill/SKILL.md — run this script from the heygen-skills repo root."
+    exit 1
+  fi
+done
 
 # ─── Parse flags ────────────────────────────────────────────
 HOST_OVERRIDE=""
@@ -68,7 +71,7 @@ SKILLS_DIR=""
 if [ -n "$HOST_OVERRIDE" ]; then
   # Explicit --host flag takes highest priority
   AGENT="$HOST_OVERRIDE"
-elif [[ "$SKILL_DIR" == *"/.openclaw/workspace/skills/"* ]]; then
+elif [[ "$SKILL_DIR" == *"/.openclaw/workspace/skills/"* || "$SKILL_DIR" == *"/.openclaw/skills/"* ]]; then
   AGENT="openclaw"
 elif [[ "$SKILL_DIR" == *"/.claude/skills/"* ]]; then
   AGENT="claude-code"
@@ -82,10 +85,18 @@ elif [ -d "$HOME/.openclaw" ]; then
   AGENT="openclaw"
 fi
 
-# Set skills directory based on detected agent
+# Set skills directory based on detected agent. When the repo was cloned
+# straight into that agent's skills directory, link next to the clone.
+PARENT_DIR="$(dirname "$SKILL_DIR")"
 case "$AGENT" in
-  claude-code) SKILLS_DIR="$HOME/.claude/skills" ;;
-  openclaw)    SKILLS_DIR="$HOME/.openclaw/workspace/skills" ;;
+  claude-code)
+    SKILLS_DIR="$HOME/.claude/skills"
+    [[ "$PARENT_DIR" == */.claude/skills ]] && SKILLS_DIR="$PARENT_DIR"
+    ;;
+  openclaw)
+    SKILLS_DIR="$HOME/.openclaw/workspace/skills"
+    [[ "$PARENT_DIR" == */.openclaw/skills || "$PARENT_DIR" == */.openclaw/workspace/skills ]] && SKILLS_DIR="$PARENT_DIR"
+    ;;
 esac
 
 echo ""
@@ -97,33 +108,49 @@ else
   ok "Detected host agent: ${BOLD}${AGENT}${RESET}"
 fi
 
-# ─── Create skill symlinks ───────────────────────────────────
-SKILLS=(heygen-avatar heygen-video)
-
+# ─── Link each skill directory into the host's skills directory ─
+# Each skill is self-contained (SKILL.md plus its own references/ and scripts/),
+# so the whole directory is linked, not just SKILL.md.
+LINKED=()
 if [ -n "$SKILLS_DIR" ]; then
-  INSTALL_DIR="$SKILLS_DIR/heygen-skills"
-  mkdir -p "$INSTALL_DIR"
+  mkdir -p "$SKILLS_DIR"
   for skill in "${SKILLS[@]}"; do
-    src="$SKILL_DIR/$skill/SKILL.md"
-    [ ! -f "$src" ] && { warn "Skipping $skill — SKILL.md not found"; continue; }
-    mkdir -p "$INSTALL_DIR/$skill" "$SKILLS_DIR/$skill"
-    ln -sf "$src" "$INSTALL_DIR/$skill/SKILL.md"
-    ln -sf "$src" "$SKILLS_DIR/$skill/SKILL.md"
+    src="$SKILL_DIR/$skill"
+    dest="$SKILLS_DIR/$skill"
+    if [ "$src" = "$dest" ]; then
+      LINKED+=("$skill")
+      continue
+    fi
+    if [ -d "$dest" ] && [ ! -L "$dest" ]; then
+      # An earlier version of this script made a real directory holding only a
+      # SKILL.md symlink. Replace that; leave anything else alone.
+      if [ -L "$dest/SKILL.md" ] && [ "$(ls -A "$dest")" = "SKILL.md" ]; then
+        rm "$dest/SKILL.md" && rmdir "$dest"
+      else
+        warn "Skipping $skill — $dest already exists and is not a symlink"
+        continue
+      fi
+    fi
+    ln -sfn "$src" "$dest"
+    LINKED+=("$skill")
   done
-  ln -sf "$SKILL_DIR/SKILL.md" "$INSTALL_DIR/SKILL.md"
-  [ -d "$SKILL_DIR/references" ] && ln -sfn "$SKILL_DIR/references" "$INSTALL_DIR/references"
-  ok "Skill symlinks created in ${SKILLS_DIR}"
-  for skill in "${SKILLS[@]}"; do echo "    ${skill}/SKILL.md"; done
+  if [ "${#LINKED[@]}" -gt 0 ]; then
+    ok "Skills linked in ${SKILLS_DIR}"
+    for skill in "${LINKED[@]}"; do echo "    ${skill}/ -> $SKILL_DIR/$skill"; done
+  fi
 fi
 
 # ─── Auth guidance ───────────────────────────────────────────
 echo ""
 echo "${BOLD}Auth:${RESET}"
-echo "  The skills prefer HeyGen Remote MCP (OAuth, no API key needed)."
-echo "  If MCP isn't connected, install and use the HeyGen CLI:"
+echo "  If HEYGEN_API_KEY is set, the skills use the HeyGen CLI."
+echo "  Otherwise they use HeyGen's remote MCP server when it is connected (OAuth, plan credits),"
+echo "  and fall back to the CLI signed in with 'heygen auth login'."
+echo "  To install and sign in to the CLI:"
 echo "    ${BOLD}curl -fsSL https://static.heygen.ai/cli/install.sh | bash${RESET}"
-echo "    ${BOLD}heygen auth login${RESET}    # or: export HEYGEN_API_KEY=<your-key>"
-echo "    ${BOLD}heygen auth status${RESET}   # verify"
+echo "    ${BOLD}export HEYGEN_API_KEY=<your-key>${RESET}       # API key, uses API credits"
+echo "    ${BOLD}heygen auth login --oauth${RESET}               # or: browser sign-in, uses subscription credits"
+echo "    ${BOLD}heygen auth status${RESET}                      # verify"
 
 if command -v heygen &>/dev/null; then
   HEYGEN_VERSION="$(heygen --version 2>/dev/null | head -n1 || echo 'unknown')"
@@ -131,7 +158,7 @@ if command -v heygen &>/dev/null; then
   if heygen auth status &>/dev/null; then
     ok "heygen auth OK"
   else
-    warn "heygen not authenticated — run: heygen auth login  (or export HEYGEN_API_KEY=<key>)"
+    warn "heygen not authenticated — export HEYGEN_API_KEY=<key>, or run: heygen auth login --oauth"
   fi
 else
   warn "heygen CLI not found on PATH (optional — only needed if MCP isn't connected)"
@@ -140,7 +167,7 @@ fi
 # ─── Summary ─────────────────────────────────────────────────
 echo ""
 echo "${BOLD}Installed skills:${RESET}"
-for skill in "${SKILLS[@]}"; do
+for skill in "${LINKED[@]+"${LINKED[@]}"}"; do
   echo "  - $skill"
 done
 

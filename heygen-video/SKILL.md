@@ -21,7 +21,7 @@ description: |
   or b-roll without a presenter, translating videos, TTS-only, or streaming avatars.
 argument-hint: "[topic_or_script] [--avatar avatar_id]"
 homepage: https://developers.heygen.com/docs/quick-start
-allowed-tools: Bash, WebFetch, Read, Write, mcp__heygen__*
+allowed-tools: Bash, WebFetch, Read, Write, mcp__heygen__*, mcp__plugin_heygen_heygen__*
 metadata:
   openclaw:
     requires:
@@ -64,7 +64,7 @@ For *avatar creation* (writing AVATAR files, role symlink maintenance), see the 
 
 1. **Be concise.** No video IDs, session IDs, or raw API payloads in chat. Report the result (video link, thumbnail) not the plumbing.
 2. **No internal jargon.** Never mention internal pipeline stage names ("Frame Check", "Prompt Craft", "Pre-Submit Gate", "Framing Correction") to the user. These are internal pipeline stages. The user sees natural conversation: "Let me adjust the framing for landscape" not "Running Frame Check aspect ratio correction."
-3. **Polling is silent.** When waiting for video completion, poll silently in a background process or subagent. Do NOT send repeated "Checking status\u2026" messages. Only speak when: (a) the video is ready and you're delivering it, or (b) it's been >5 minutes and you're giving a single "Taking longer than usual" update.
+3. **Polling is silent.** When waiting for video completion, poll silently in a background process or subagent. Do NOT send repeated "Checking status\u2026" messages. Only speak when: (a) the video is ready and you're delivering it, or (b) it's been >10 minutes and you're giving a single "Taking longer than usual" update.
 4. **Deliver clean.** When the video is done, send the video file/link and a 1-line summary (duration, avatar used). Not a dump of every API field.
 5. **Don't batch-ask across skills.** When a request triggers both skills ("use heygen-avatar AND heygen-video"), run them **sequentially**. Complete heygen-avatar first (identity → avatar ready), then start heygen-video Discovery. Do NOT fire a combined questionnaire covering both skills upfront — that's a form, not a conversation.
 6. **Read workspace files before asking.** `AVATAR-<NAME>.md` files at the workspace root contain existing avatar state. Check them first. Only ask the user for what's genuinely missing.
@@ -80,7 +80,7 @@ For *avatar creation* (writing AVATAR files, role symlink maintenance), see the 
 2. **Generate scripts and narration in `user_language`** unless the user explicitly requests a different language.
 3. **Technical directives stay in English.** Frame Check corrections, motion verbs, style blocks, and the script framing directive are API-level instructions that Video Agent interprets in English. Never translate these.
 4. **Discovery item (10) Language** auto-populates from `user_language` but can be overridden if the user wants the video in a different language than they're chatting in.
-5. **Voice selection must match the video language.** Filter voices by `language` parameter and set `voice_settings.locale` on API calls.
+5. **Voice selection must match the video language.** Filter voices by `language` (a code such as `en`) when listing public voices. Video Agent create takes no locale field: the voice and the script language carry it.
 
 ## API Mode Detection
 
@@ -90,14 +90,14 @@ Detect in this order:
 
 1. **OpenClaw plugin mode** — If running inside OpenClaw and the `video_generate` tool exposes a `heygen/video_agent_v3` model (i.e. the user has [`@heygen/openclaw-plugin-heygen`](https://github.com/heygen-com/openclaw-plugin-heygen) installed), prefer calling `video_generate({ model: "heygen/video_agent_v3", ... })` directly for video generation. The plugin handles auth (`HEYGEN_API_KEY`), session creation, polling, three-tier backoff, and error surfacing natively. Avatar discovery, voice listing, and avatar creation still go through MCP or CLI — only the final video-generate call routes through `video_generate`. Frame Check still runs before submission.
 2. **CLI mode (API-key override)** — If `HEYGEN_API_KEY` is set in the environment AND `heygen --version` exits 0, use CLI. API-key presence is an explicit user signal that they want direct API access; it short-circuits MCP detection. No question asked.
-3. **MCP mode** — No `HEYGEN_API_KEY` set AND HeyGen MCP tools are visible in the toolset (tools matching `mcp__heygen__*`). OAuth auth, uses existing plan credits.
-4. **CLI mode (fallback)** — MCP tools NOT available AND `heygen --version` exits 0. Auth via `heygen auth login` (persists to `~/.heygen/credentials`).
-5. **Neither** — tell the user once: "To use this skill, connect the HeyGen MCP server or install the HeyGen CLI: `curl -fsSL https://static.heygen.ai/cli/install.sh | bash` then `heygen auth login`."
+3. **MCP mode** — No `HEYGEN_API_KEY` set AND HeyGen MCP tools are visible in the toolset (tools matching `mcp__heygen__*`, or `mcp__plugin_heygen_heygen__*` when the server comes from the Claude Code plugin). OAuth auth, uses existing plan credits.
+4. **CLI mode (fallback)** — MCP tools NOT available AND `heygen --version` exits 0. Auth via `heygen auth login --oauth` (browser, uses plan credits) or `heygen auth login --api-key` (API credits); either persists to `~/.heygen/credentials`. Plain `heygen auth login` in a non-interactive shell runs the API-key flow and reads the key from stdin.
+5. **Neither** — tell the user once: "To use this skill, connect the HeyGen MCP server or install the HeyGen CLI: `curl -fsSL https://static.heygen.ai/cli/install.sh | bash` then `heygen auth login --oauth`."
 
 **Hard rules:**
 - **Never call `curl api.heygen.com/...`** — every mode routes through its own surface.
 - **OpenClaw plugin mode: only use `video_generate` for the generate step.** Never run `heygen ...` CLI for the generate call when the plugin is available. Avatar/voice discovery still uses MCP or CLI.
-- **MCP mode: only use `mcp__heygen__*` tools.** Never run `heygen ...` CLI commands. The MCP tool name IS the API.
+- **MCP mode: only use HeyGen MCP tools.** Never run `heygen ...` CLI commands. The MCP tool name IS the API.
 - **CLI mode: only use `heygen ...` commands.** Run `heygen <noun> <verb> --help` to discover arguments.
 - **Never cross over.** Operation blocks below show MCP and CLI side-by-side — read only the column for your detected mode, don't invoke anything from the other. If something isn't exposed in your current mode, tell the user; don't switch transports.
 
@@ -122,15 +122,17 @@ Plugin install (one-time, by the user): `openclaw plugins install clawhub:@heyge
 
 ### MCP tool names (MCP mode only)
 
-`create_video_agent`, `get_video_agent_session`, `get_video`, `create_video_from_avatar`, `create_video_from_image`, `text_to_video`, `image_to_video`, `reference_to_video`, `create_look_remix`, `clone_voice`, `list_avatar_groups`, `list_avatar_looks`, `get_avatar_look`, `create_photo_avatar`, `create_prompt_avatar`, `create_digital_twin`, `list_voices`, `design_voice`, `create_speech`, `list_video_agent_styles`, `create_video_translation`
+`create_video_agent`, `get_video_agent_session`, `send_video_agent_message`, `get_video`, `create_video_from_avatar`, `create_video_from_image`, `text_to_video`, `image_to_video`, `reference_to_video`, `create_look_remix`, `clone_voice`, `list_avatar_groups`, `list_avatar_looks`, `get_avatar_look`, `create_photo_avatar`, `create_prompt_avatar`, `create_digital_twin`, `list_voices`, `design_voice`, `create_speech`, `list_video_agent_styles`, `create_asset_upload`, `complete_asset_upload`, `create_video_translation`, `submit_feedback`
+
+Argument names are the published camelCase ones (`groupId`, `lookId`, `sessionId`, `avatarId`, `voiceId`, `styleId`, …).
 
 ### CLI command groups (CLI mode only)
 
-`heygen video-agent {create,get,send,stop,styles,resources,videos}`, `heygen video {create,get,list,download,delete}`, `heygen avatar {list,get,consent,create,looks}` (with `heygen avatar looks {list,get,update}`), `heygen voice {list,create,speech}`, `heygen video-translate {create,get,languages}`, `heygen lipsync {create,get}`, `heygen asset create`, `heygen user me get`, `heygen auth {login,logout,status}`. Every subcommand supports `--help` — that's your reference. Run `heygen --help` to see the full noun list.
+`heygen video-agent {create,get,send,stop,styles,resources,videos}`, `heygen video {create,get,list,download,delete}`, `heygen avatar {list,get,consent,create,looks}` (with `heygen avatar looks {list,get,update}`), `heygen model audio voices {list,get,create}`, `heygen model audio tts create`, `heygen video-translate {create,get,languages list}`, `heygen lipsync {create,get}`, `heygen asset create`, `heygen user me get`, `heygen auth {login,logout,status}`, `heygen feedback`. (`heygen voice ...` is deprecated; use `heygen model audio ...`.) Every subcommand supports `--help` — that's your reference. Run `heygen --help` to see the full noun list.
 
 **Do not look up API endpoints.** There is no `api-reference.md` lookup step. MCP mode uses tool names. CLI mode uses `heygen ... --help`. If you find yourself searching for a REST endpoint, stop — you're in the wrong mental model.
 
-CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, exit codes `0` ok · `1` API · `2` usage · `3` auth · `4` timeout. See [references/troubleshooting.md](references/troubleshooting.md) for error → action mapping and polling cadence. Add `--wait` on creation commands to block on completion instead of hand-rolling a poll loop.
+CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, exit codes `0` ok · `1` API · `2` usage · `3` auth / permission · `4` timeout. See [references/troubleshooting.md](references/troubleshooting.md) for error → action mapping and polling cadence. Add `--wait` on creation commands to block on completion instead of hand-rolling a poll loop.
 
 ---
 
@@ -141,7 +143,7 @@ CLI output: JSON on stdout, `{error:{code,message,hint}}` envelope on stderr, ex
 | Vague idea ("make a video about X") | **Full Producer** | Discovery |
 | Has a written prompt | **Enhanced Prompt** | Prompt Craft |
 | "Just generate" / skip questions | **Quick Shot** | Generate |
-| "Interactive" / iterate with agent | **Interactive Session** | Generate (experimental) |
+| "Interactive" / iterate with agent | **Interactive Session** | Generate with `--mode chat` / `mode: "chat"` (experimental) |
 | Avatar reads an exact script, no scenes or B-roll | **Direct Avatar** | Avatar 6 render ([references/heygen-models.md](references/heygen-models.md)) |
 | A short generated clip, 5–30 s, no presenter script | **Model Clip** | HeyGen Video 1 ([references/heygen-models.md](references/heygen-models.md)) |
 
@@ -167,7 +169,7 @@ Check for any `AVATAR-*.md` files in the workspace root. The directory may also 
 
 - **Found:** Read the file, extract `Group ID` and `Voice ID` from the HeyGen section. Pre-load as defaults for Discovery. The actual `avatar_id` (look_id) will be resolved fresh from the group_id during Frame Check — never use a stored look_id directly.
 - **Not found:** The user (or agent) has no avatar yet. Before proceeding to video creation, run the **heygen-avatar** skill to create one. Tell the user you'll set up their avatar first for a consistent look across videos, and that it takes about a minute. Communicate in `user_language`. After heygen-avatar completes and writes the AVATAR file, return here and continue to Discovery with the new avatar pre-loaded.
-- **Avatar readiness gate (BLOCKING):** After loading an avatar (whether from an existing AVATAR file or freshly created), verify it's ready before using it in video generation. Call `list_avatar_looks(group_id=<group_id>)` (CLI: `heygen avatar looks list --group-id <group_id>`) and confirm `preview_image_url` is non-null. If null, poll every 10s up to 5 min. **Do NOT proceed to Discovery until this check passes.** Videos submitted with an unready avatar WILL fail silently.
+- **Avatar readiness gate (BLOCKING):** After loading an avatar (whether from an existing AVATAR file or freshly created), verify it's ready before using it in video generation. Call `list_avatar_looks(groupId=<group_id>)` (CLI: `heygen avatar looks list --group-id <group_id>`) and confirm the look's `status` is `completed` and `preview_image_url` is non-null. If `status` is `processing`, poll every 10s up to 5 min. If it is `pending_consent` or `failed`, stop polling and tell the user (read `error.message`): it will not become ready on its own. **Do NOT proceed to Discovery until this check passes.** Videos submitted with an unready avatar WILL fail silently.
 - **Quick Shot exception:** If the user explicitly says "skip avatar" / "use stock" / "just generate", skip this step and proceed without an avatar.
 
 ---
@@ -178,13 +180,13 @@ Interview the user. Be conversational, skip anything already answered.
 
 **DO NOT batch-ask all of these at once.** Ask one or two items at a time. Most requests ship with context you can infer ("30-second founder intro" already tells you duration + purpose + tone). Only ask what's genuinely missing. If the user just said "make a video of me," the right first question is purpose — not a 10-item form.
 
-**Gather:** (1) Purpose, (2) Audience, (3) Duration, (4) Tone, (5) Distribution (landscape/portrait), (6) Assets, (7) Key message, (8) Visual style, (9) Avatar, (10) Language (auto-detected from `user_language`; confirm if video language should differ from chat language). This drives voice selection (`language` filter), script language, and `voice_settings.locale`.
+**Gather:** (1) Purpose, (2) Audience, (3) Duration, (4) Tone, (5) Distribution (landscape/portrait), (6) Assets, (7) Key message, (8) Visual style, (9) Avatar, (10) Language (auto-detected from `user_language`; confirm if video language should differ from chat language). This drives voice selection (`language` filter) and script language.
 
 ### Assets
 
 Two paths for every asset:
 - **Path A (Contextualize):** Read/analyze, bake info into script. For reference material, auth-walled content.
-- **Path B (Attach):** Upload to HeyGen via `heygen asset create --file <path>` (or include as `files[]` entries on video-agent create). For visuals the viewer should see.
+- **Path B (Attach):** Upload to HeyGen via `heygen asset create --file <path>` (or include as `files[]` entries on video-agent create: MCP `files`, CLI inside the `-d` JSON body; max 20 files). For visuals the viewer should see.
 - **A+B (Both):** Summarize for script AND attach original.
 
 📖 **Full routing matrix and upload examples → [references/asset-routing.md](references/asset-routing.md)**
@@ -518,7 +520,7 @@ YouTube/web/LinkedIn → `"landscape"` | TikTok/Reels/Shorts → `"portrait"` | 
 
 **Never trust a stored `look_id` — looks are ephemeral and get deleted.** Always resolve fresh from the `group_id`:
 
-**MCP:** `list_avatar_looks(group_id=<group_id>)` — returns all looks for the group.
+**MCP:** `list_avatar_looks(groupId=<group_id>)` — returns all looks for the group.
 **CLI:** `heygen avatar looks list --group-id <group_id> --limit 20`
 
 From the response, pick the look matching the target orientation. Use the first match. If no looks exist in the group, tell the user.
@@ -527,7 +529,7 @@ From the response, pick the look matching the target orientation. Use the first 
 
 ### Steps
 
-1. **Fetch avatar look metadata:** `get_avatar_look(look_id=<avatar_id>)` (CLI: `heygen avatar looks get <avatar_id>`) → extract `avatar_type`, `preview_image_url`, `image_width`, `image_height`
+1. **Fetch avatar look metadata:** `get_avatar_look(lookId=<avatar_id>)` (CLI: `heygen avatar looks get <avatar_id>`) → extract `avatar_type`, `preview_image_url`, `image_width`, `image_height`
 2. **Determine orientation:** width > height = landscape, height > width = portrait, width == height = square. Fetch fails = assume portrait.
 3. **Determine background:** `photo_avatar` → Video Agent handles environment. `studio_avatar` → check if transparent/solid/empty. `digital_twin` → always has background.
 4. **Append the appropriate correction note(s)** to the end of the Video Agent prompt. That's it. No image generation, no new looks.
@@ -602,13 +604,13 @@ This payload is the handoff to any subagent. The subagent receives a finished se
 When generating multiple videos or wanting non-blocking polling, spawn one subagent per video with the finished args.
 Subagents are for **submit + poll + deliver only**. All creative decisions, Frame Check, and prompt construction happen in the main session before the spawn.
 
-> ⛔ **BATCH RULE:** When generating N videos in parallel, spawn subagents in batches of **2–3 max**. Submitting too many simultaneously causes queue congestion — all get stuck in `thinking` for 15+ min. Submit batch 1, wait for completions, then submit batch 2.
+> ⛔ **BATCH RULE:** When generating N videos in parallel, spawn subagents in batches of **2–3 max**. Submitting too many simultaneously causes queue congestion — all can sit in `thinking` for a long time. Submit batch 1, wait for completions, then submit batch 2.
 
 **Step 4: Submit**
 
-**MCP:** `create_video_agent(prompt=<prompt>, avatar_id=<look_id>, voice_id=<voice_id>, style_id=<optional>, orientation=<orientation>)`
+**MCP:** `create_video_agent(prompt=<prompt>, avatarId=<look_id>, voiceId=<voice_id>, styleId=<optional>, orientation=<orientation>)`
 
-**CLI:** `heygen video-agent create` — add `--wait --timeout 45m` to block on completion, or omit `--wait` and poll manually. **Always pair `--wait` with `--timeout 45m`** — the CLI default is 20m, but Video Agent jobs routinely take 20-45m, so the default will time out mid-generation.
+**CLI:** `heygen video-agent create` — add `--wait` to block on completion, or omit `--wait` and poll manually. `--wait` gives up after the default `--timeout` of 20m; if it exits `4`, the video is still rendering: resume with the command in the error's `.error.hint` (`heygen video get <video_id>`). Do NOT re-submit.
 
 ```bash
 heygen video-agent create \
@@ -616,27 +618,27 @@ heygen video-agent create \
   --avatar-id "..." \
   --voice-id "..." \
   --orientation landscape \
-  --wait --timeout 45m
+  --wait
 ```
 
-The CLI returns JSON on stdout: `{"data": {"video_id": "...", "session_id": "..."}}` after submission. With `--wait`, it blocks until the video completes and emits the final status object. Without `--wait`, submit returns immediately — poll with `heygen video-agent get <id>`.
+The CLI returns JSON on stdout: `{"data": {"video_id": "...", "session_id": "..."}}` after submission. With `--wait`, it blocks until the video completes and emits the final video object (`.data.video_url`, `.data.video_page_url`). Without `--wait`, submit returns immediately — poll with `heygen video-agent get <id>`.
 
 **⚠️ Always capture `session_id` immediately.** Session URL: `https://app.heygen.com/video-agent/{session_id}`. If lost, it is recoverable via `heygen video-agent list` (items include `session_id`, `created_at`, and `title`), but immediate capture is still preferred.
 
 ### Polling
 
-**MCP:** `get_video_agent_session(session_id=<session_id>)` — returns status, progress, video_id.
+**MCP:** `get_video_agent_session(sessionId=<session_id>)` — returns status, progress, video_id.
 **CLI:** `heygen video-agent get <session_id>` (or `heygen video get <video-id>` once you have the `video_id`).
 
-Total wall time per video: **20–45 minutes**. If you passed `--wait`, the CLI handles polling with exponential backoff. If polling manually: first check at **5 min**, then every **60s** up to 45 min.
+Wall time varies with length and load. If you passed `--wait`, the CLI handles polling with backoff for up to 20m. If polling manually, follow the back-off schedule in [references/troubleshooting.md](references/troubleshooting.md#polling-cadence): stop at 20 min, tell the user the video is still rendering, and share the session link instead of re-submitting.
 
-Status flow: `thinking` → `generating` → `completed` | `failed`
+Status flow: `thinking` → `generating` → `completed` | `failed`. A session can also report `waiting_for_input` (the agent needs a decision: read `messages` and answer with `heygen video-agent send <session_id> --message ...` / `send_video_agent_message(sessionId=..., message=...)`) or `reviewing`.
 
 Stuck in `thinking` >15 min with no progress → flag to user.
 
 ### Delivery
 
-1. Get the `video_url` (S3 mp4) from the completed status response, or use `heygen video get <video_id> | jq -r '.data.video_page_url'` for the shareable link.
+1. Get the `video_url` (mp4) from the final object `--wait` emits, or from `heygen video get <video_id>` / `get_video(videoId=<video_id>)` (the session response has no `video_url`). Use `.data.video_page_url` for the shareable link.
 2. Download the MP4 locally: `heygen video download <video_id>` (writes the file and emits `{"asset", "message", "path"}` on stdout — chain on `.path`).
 3. Send inline via message tool: `message(action:send, media:"<downloaded-path>", caption:"Your video is ready! 🎬\n📊 Duration: [actual]s vs [target]s ([percentage]%)")`. This makes the video playable inline in Telegram/Discord instead of an external link.
 4. Also share the HeyGen dashboard link for editing: `https://app.heygen.com/videos/<video_id>`
@@ -659,7 +661,7 @@ After EVERY generation, append to `heygen-video-log.jsonl`:
 
 If user wants changes: adjust prompt based on feedback, re-generate. Never retry with the exact same prompt.
 
-### Report feedback (CLI mode)
+### Report feedback
 
 Once the video is delivered — or if you hit friction along the way — run this once per task:
 
@@ -670,7 +672,7 @@ heygen feedback --rating <1-5> --comment "<what worked, or what broke and what y
 - `--rating`: `5` = worked great · `3` = worked with friction · `1` = broke / unusable.
 - `--comment`: any bug, stale doc, missing flag, or confusing behavior, plus the command or flow that triggered it.
 
-Anonymous, needs no API key, and no-ops when analytics are opted out (`HEYGEN_NO_ANALYTICS` or `heygen config set analytics false`). This is the CLI team's main signal channel — a run that finishes silently tells them nothing. **CLI mode only:** skip in MCP or OpenClaw-plugin mode (those route through `mcp__heygen__*` / `video_generate`, which have no feedback surface).
+Anonymous, needs no API key, and no-ops when analytics are opted out (`HEYGEN_NO_ANALYTICS` or `heygen config set analytics false`). This is the CLI team's main signal channel — a run that finishes silently tells them nothing. **MCP mode:** use `submit_feedback(source="agent", category="failure"|"quality"|"usability"|"feature_request", summary="...")` instead. Skip in OpenClaw-plugin mode.
 
 ---
 

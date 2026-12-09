@@ -51,7 +51,7 @@ Avoids the 2-call group→looks pattern.
 
 **MCP:**
 1. `list_avatar_groups(ownership=private)` — list groups (each group = one person)
-2. `list_avatar_looks(group_id=<group_id>)` — show looks for chosen group
+2. `list_avatar_looks(groupId=<group_id>)` — show looks for chosen group
 
 **CLI:**
 ```bash
@@ -69,7 +69,7 @@ Avatar types: `studio_avatar`, `digital_twin`, `photo_avatar`. Each look lists `
 
 Check `heygen-video-log.jsonl` for last used avatar_id. If found:
 
-**MCP:** `get_avatar_look(look_id=<look_id>)`
+**MCP:** `get_avatar_look(lookId=<look_id>)`
 **CLI:** `heygen avatar looks get <look_id>`
 
 Show preview image: "Last time you used [Avatar Name]. Use her again?"
@@ -90,7 +90,7 @@ heygen avatar list --ownership public --limit 20
 
 Show group names + one representative image. Let the user pick a person.
 
-**MCP:** `list_avatar_looks(group_id=<group_id>)`
+**MCP:** `list_avatar_looks(groupId=<group_id>)`
 **CLI:**
 ```bash
 heygen avatar looks list --group-id <group_id> --limit 10
@@ -104,7 +104,7 @@ After avatar is settled, confirm voice preferences (accent, delivery style, lang
 
 **ALWAYS show a playable voice preview.** Each voice response includes `preview_audio_url` — share it.
 
-**Handling missing/broken previews:** Some voices return bare `s3://` paths or `null`. When this happens: note "(no preview available)" and offer to generate a short TTS sample via `create_speech` (MCP) or `heygen voice speech create --text "<sample>" --voice-id <id> --input-type text --language en --locale en-US` (CLI).
+**Handling missing/broken previews:** Some voices return bare `s3://` paths or `null`. When this happens: note "(no preview available)" and offer to generate a short TTS sample via `create_speech(voiceId=<id>, text="<sample>", language="en")` (MCP) or `heygen model audio tts create --voice-id <id> --text "<sample>" --language en` (CLI). `language` takes a base code such as `en`; regional tags like `en-US` are refused.
 
 ---
 
@@ -148,10 +148,10 @@ Voice catalog browsing for video generation:
 **MCP:** `list_voices(type=private)` then `list_voices(type=public, language=<lang>, gender=<gender>)`
 **CLI:**
 ```bash
-heygen voice list --type private --limit 20
+heygen model audio voices list --type private --limit 20
 
-# Public voices with filters
-heygen voice list --type public --engine starfish --language en --gender female --limit 20
+# Public voices with filters (the default --type is private)
+heygen model audio voices list --type public --language en --gender female --limit 20
 ```
 
 For voice *design* (semantic search by description) and the full voice
@@ -162,7 +162,7 @@ selection workflow during avatar setup, see
 
 ## How Avatar/Voice Are Passed
 
-**MCP:** `create_video_agent(prompt=<prompt>, avatar_id=<look_id>, voice_id=<voice_id>, style_id=<optional>, orientation=<orientation>)`
+**MCP:** `create_video_agent(prompt=<prompt>, avatarId=<look_id>, voiceId=<voice_id>, styleId=<optional>, orientation=<orientation>)`
 
 **CLI:** `heygen video-agent create` with flags:
 ```bash
