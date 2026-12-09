@@ -10,17 +10,13 @@ scene, or a voice.
 | The user wants | Model | MCP | CLI |
 |---|---|---|---|
 | A presenter (avatar look or a photo) speaking an exact script or audio | **Avatar 6**: `heygen-avatar-6`, `heygen-avatar-6-turbo` | `create_video_from_avatar`, `create_video_from_image` (both default to Avatar 6 Turbo) | `heygen video create -d '{"type":"avatar", ... "engine":{"type":"heygen-avatar-6"}}'` |
-| A short generated scene with its own sound, 5–30 s | **HeyGen Video 1**: `heygen-video-1` | `text_to_video`, `image_to_video`, `reference_to_video` | No command yet (`POST /v3/models/videos`) |
-| One person, same face, in a new outfit or setting | **HeyGen Image 1**: `heygen-image-1` | `create_look_remix`, then `get_look_remix` | No command yet (`POST /v3/models/images`) |
-| Speech, a voice clone, or re-voicing a recording | **HeyGen Voice 1**: `heygen-voice-1`, `heygen-voice-1-turbo` | `create_speech`, `clone_voice`, `convert_speech`, `list_voices` | `heygen voice speech create`, `heygen voice clone create`, `heygen voice list` |
+| A short generated scene with its own sound, 5–30 s | **HeyGen Video 1**: `heygen-video-1` | `text_to_video`, `image_to_video`, `reference_to_video` | `heygen model videos create -d '{"model":"heygen-video-1","mode":"text_to_video", ...}'`, then `heygen model videos get <video_id>` |
+| One person, same face, in a new outfit or setting | **HeyGen Image 1**: `heygen-image-1` | `create_look_remix`, then `get_look_remix` | `heygen model images create --model heygen-image-1 -d '{...}'`, then `heygen model images get <generation_id>` |
+| Speech, a voice clone, or re-voicing a recording | **HeyGen Voice 1**: `heygen-voice-1`, `heygen-voice-1-turbo` | `create_speech`, `clone_voice`, `convert_speech`, `list_voices` | `heygen model audio tts create`, `heygen model audio voices create`, `heygen model audio sts create`, `heygen model audio voices list` |
 | A produced video: several scenes, B-roll, motion graphics, over 30 s | Video Agent | `create_video_agent` | `heygen video-agent create` |
 
 Video Agent stays the default for `heygen-video`. Reach for the models above
 when the request is exactly that narrower thing.
-
-When a row has no CLI command and MCP isn't connected, tell the user the step
-needs the HeyGen MCP server (or the API endpoint shown) rather than calling
-`api.heygen.com` from the shell.
 
 `POST /v3/pricing/estimate` prices the `/v3/models/*` calls (HeyGen Video,
 Image and Voice, and the Avatar 6 Model API), video translations, lipsyncs
@@ -40,7 +36,7 @@ photo from a script and voice, or from audio, on `POST /v3/videos`.
 | `heygen-avatar-6` | Highest quality. More credits. |
 | `heygen-avatar-6-turbo` | Faster renders. The MCP default. |
 
-**Check the look first.** `get_avatar_look(look_id=<id>)` (MCP) or
+**Check the look first.** `get_avatar_look(lookId=<id>)` (MCP) or
 `heygen avatar looks get <look_id>` (CLI) returns `supported_api_engines`.
 Request an engine only if it is listed there; otherwise the request is
 refused (with `404` when the workspace doesn't have Avatar 6 access yet).
@@ -162,7 +158,8 @@ real photos of the person.
 
 **MCP:** `create_look_remix(identityImages=[...1–5 photos of one person],
 prompt=<scene>, referenceImages=[<one scene image>], aspectRatio="3:4",
-numImages=1)`, then poll `get_look_remix(generation_id)` about every 30 s.
+numImages=1)`, then poll `get_look_remix(generationId)` about every 30 s.
+**CLI:** `heygen model images create --model heygen-image-1 -d '{"identity_images": [...], "reference_images": [...]}'`, then `heygen model images get <generation_id>`.
 
 - At least one of `prompt` (up to 16,000 characters) and one
   `reference_images` entry. The reference must contain exactly one person.
@@ -190,7 +187,7 @@ with the character's `avatar_group_id`.
 Over MCP, omit `model` on `create_speech`: the server picks it for the plan.
 
 **Find a voice.** `list_voices(type=public, language=..., gender=...)` or
-`heygen voice list --type public ...`. Every `ACTIVE` voice has a
+`heygen model audio voices list --type public ...`. Take voice IDs from these lists: HeyGen Voice refuses IDs from the legacy catalog (the deprecated `heygen voice list`). Every `ACTIVE` voice has a
 `preview_audio_url`: play it before committing.
 
 **Clone a voice** (the user's own, or one they have permission to use):
@@ -200,11 +197,11 @@ Over MCP, omit `model` on `create_speech`: the server picks it for the plan.
 | Input | One recording, ideally about 1 minute | 1–10 recordings, 20+ minutes in total |
 | Ready | Usually within seconds | After training; poll until `ACTIVE` |
 | Controls | `expressiveness_boost`, audio tags like `[laughs]`, `[whispers]` | `seed`, `speed`, `pitch_shift`, `<break time="0.5s"/>` |
-| MCP | `clone_voice(name, audio=[...])`, then `get_voice` | Created in the HeyGen app |
-| CLI | `heygen voice clone create --voice-name <name> -d '{"audio": {"type": "asset_id", "asset_id": "<id>"}}'` | — |
+| MCP | `clone_voice(name, audio=[...])`, then `get_voice` | `create_professional_voice(name, language, audio=[...])`, then `get_voice` |
+| CLI | `heygen model audio voices create -d '{"mode": "instant", "name": "<name>", "audio": [{"type": "asset_id", "asset_id": "<id>"}]}'` | `heygen model audio voices create -d '{"mode": "professional", "name": "<name>", "language": "en", "audio": [...]}'` |
 
 **Re-voice a recording** in an instant voice, same words and timing:
-`convert_speech(voiceId, audio)` (up to 300 s).
+`convert_speech(voiceId, audio)` / `heygen model audio sts create --voice-id <id> -d '{"audio": ...}'` (up to 300 s).
 
 **In a video.** The same `voice_id` works on `POST /v3/videos`. Over MCP, call
 `get_video_voice_capabilities` first and send
